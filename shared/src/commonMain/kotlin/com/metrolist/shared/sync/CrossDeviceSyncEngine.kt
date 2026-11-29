@@ -16,15 +16,21 @@ import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.network.createHttpClient
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
@@ -36,6 +42,9 @@ import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 
 object CrossDeviceSyncEngine {
+    private const val AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000L
+    private const val CHANGE_DEBOUNCE_MS = 15_000L
+
     private val json = Json { ignoreUnknownKeys = true }
     private val httpClient by lazy { createHttpClient() }
 
@@ -45,10 +54,118 @@ object CrossDeviceSyncEngine {
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing = _isSyncing.asStateFlow()
 
+    private val _syncProgress = MutableStateFlow(SyncProgress())
+    val syncProgress = _syncProgress.asStateFlow()
+
+    private val _pairedPeers = MutableStateFlow(loadPairedPeers())
+    val pairedPeers = _pairedPeers.asStateFlow()
+
     var onNewDownloadsRequested: ((List<String>) -> Unit)? = null
     var localDatabaseProvider: (() -> MusicDatabase)? = null
     var localDownloadsProvider: (suspend () -> List<String>)? = null
     var localEndpointsProvider: (() -> List<String>)? = null
+
+    private var autoSyncScope: CoroutineScope? = null
+    private var periodicSyncJob: Job? = null
+    private var debouncedSyncJob: Job? = null
+
+    private fun loadPairedPeers(): List<PairedSyncPeer> =
+        runCatching {
+            json.decodeFromString<List<PairedSyncPeer>>(Settings.shared.pairedSyncPeersJson)
+        }.getOrDefault(emptyList())
+
+    private fun savePairedPeers(peers: List<PairedSyncPeer>) {
+        Settings.shared.pairedSyncPeersJson = json.encodeToString(peers)
+        _pairedPeers.value = peers
+    }
+
+    fun rememberPairedPeer(
+        deviceId: String,
+        deviceName: String,
+        endpoint: String,
+    ) {
+        val normalizedEndpoint = normalizeEndpoint(endpoint)
+        if (normalizedEndpoint.isBlank()) return
+        val now = Clock.System.now().toEpochMilliseconds()
+        val updated =
+            _pairedPeers.value
+                .filterNot {
+                    (deviceId.isNotBlank() && it.deviceId == deviceId) ||
+                        normalizeEndpoint(it.endpoint) == normalizedEndpoint
+                } +
+                PairedSyncPeer(
+                    deviceId = deviceId.ifBlank { normalizedEndpoint },
+                    deviceName = deviceName.ifBlank { normalizedEndpoint },
+                    endpoint = normalizedEndpoint,
+                    lastSyncedAt = now,
+                )
+        savePairedPeers(updated)
+    }
+
+    fun forgetPairedPeer(deviceIdOrEndpoint: String) {
+        val updated =
+            _pairedPeers.value.filterNot {
+                it.deviceId == deviceIdOrEndpoint || normalizeEndpoint(it.endpoint) == normalizeEndpoint(deviceIdOrEndpoint)
+            }
+        savePairedPeers(updated)
+    }
+
+    fun startAutoSync(scope: CoroutineScope) {
+        autoSyncScope = scope
+        if (periodicSyncJob?.isActive == true) return
+        periodicSyncJob =
+            scope.launch(Dispatchers.IO) {
+                delay(20_000L)
+                while (isActive) {
+                    if (shouldRunAutoSync()) {
+                        runCatching { syncAllPairedPeers() }
+                    }
+                    delay(AUTO_SYNC_INTERVAL_MS)
+                }
+            }
+    }
+
+    fun notifyLocalChange() {
+        val scope = autoSyncScope ?: return
+        if (!shouldRunAutoSync()) return
+        debouncedSyncJob?.cancel()
+        debouncedSyncJob =
+            scope.launch(Dispatchers.IO) {
+                delay(CHANGE_DEBOUNCE_MS)
+                if (shouldRunAutoSync()) {
+                    runCatching { syncAllPairedPeers() }
+                }
+            }
+    }
+
+    private fun shouldRunAutoSync(): Boolean {
+        if (!Settings.shared.autoSyncPairedDevices) return false
+        if (_pairedPeers.value.isEmpty()) return false
+        if (Settings.shared.offlineMode) return false
+        val network = PlaybackNetworkStateStore.current
+        if (!network.connected) return false
+        if (Settings.shared.isDataSaverActive() && network.isCellular) return false
+        return true
+    }
+
+    private fun normalizeEndpoint(peerEndpoint: String): String {
+        val clean =
+            peerEndpoint
+                .trim()
+                .removePrefix("http://")
+                .removePrefix("https://")
+                .substringBefore('/')
+        if (clean.isBlank()) return ""
+        val host =
+            if (clean.startsWith("[")) {
+                clean.substringAfter("[").substringBefore("]")
+            } else {
+                clean.substringBefore(':')
+            }
+        if (host.isBlank()) return ""
+        val port = if (clean.contains(":")) clean.substringAfterLast(':').toIntOrNull() ?: 8765 else 8765
+        return "http://$host:$port"
+    }
 
     suspend fun exportPayload(
         database: MusicDatabase,
@@ -105,7 +222,7 @@ object CrossDeviceSyncEngine {
                 }
 
             val eventsList =
-                dao.events().first().take(1000).map { e ->
+                dao.events().first().take(1500).map { e ->
                     SyncHistoryEntry(
                         songId = e.song.id,
                         title = e.song.title,
@@ -153,10 +270,26 @@ object CrossDeviceSyncEngine {
                     null
                 }
 
+            val prefs =
+                SyncPreferences(
+                    audioQuality = Settings.shared.audioQuality,
+                    smartDownloadEnabled = Settings.shared.smartDownloadEnabled,
+                    smartDownloadQuota = Settings.shared.smartDownloadQuota,
+                    smartDownloadStorageLimitGb = Settings.shared.smartDownloadStorageLimitGb,
+                    smartDownloadIncludePlaylists = Settings.shared.smartDownloadIncludePlaylists,
+                    smartDownloadWifiOnly = Settings.shared.smartDownloadWifiOnly,
+                    songCacheEnabled = Settings.shared.songCacheEnabled,
+                    preCacheNextSong = Settings.shared.preCacheNextSong,
+                    dataSaverEnabled = Settings.shared.dataSaverEnabled,
+                    autoDataSaverOnCellular = Settings.shared.autoDataSaverOnCellular,
+                    actOfflineOnCellular = Settings.shared.actOfflineOnCellular,
+                )
+
             CrossDeviceSyncPayload(
                 deviceId = deviceId,
                 deviceName = deviceName,
                 timestamp = now,
+                senderEndpoint = localEndpointsProvider?.invoke()?.firstOrNull(),
                 songs = songsList,
                 playlists = playlistsList,
                 history = eventsList,
@@ -165,6 +298,7 @@ object CrossDeviceSyncEngine {
                 downloadedSongIds = downloadedIds,
                 authCookie = authSession?.cookie,
                 authSession = authSession,
+                preferences = prefs,
             )
         }
 
@@ -178,6 +312,14 @@ object CrossDeviceSyncEngine {
             var playlistCount = 0
             var historyCount = 0
             val now = Clock.System.now().toEpochMilliseconds()
+
+            if (!payload.senderEndpoint.isNullOrBlank()) {
+                rememberPairedPeer(
+                    deviceId = payload.deviceId,
+                    deviceName = payload.deviceName,
+                    endpoint = payload.senderEndpoint,
+                )
+            }
 
             database.withDatabaseTransaction {
                 val dao = database.dao()
@@ -353,24 +495,30 @@ object CrossDeviceSyncEngine {
         downloadedIds: List<String> = emptyList(),
     ): Result<CrossDeviceSyncResult> =
         withContext(Dispatchers.IO) {
+            if (_isSyncing.value) {
+                return@withContext Result.failure(IllegalStateException("Sync already in progress"))
+            }
             _isSyncing.value = true
+            val normalized = normalizeEndpoint(peerEndpoint)
+            val displayTarget = normalized.ifBlank { peerEndpoint }
             try {
-                val clean =
-                    peerEndpoint
-                        .trim()
-                        .removePrefix("http://")
-                        .removePrefix("https://")
-                        .substringBefore('/')
-                val host =
-                    if (clean.startsWith("[")) {
-                        clean.substringAfter("[").substringBefore("]")
-                    } else {
-                        clean.substringBefore(':')
-                    }
-                val port = if (clean.contains(":")) clean.substringAfterLast(':').toIntOrNull() ?: 8765 else 8765
-                val url = "http://$host:$port/sync/v1"
-
+                _syncProgress.value =
+                    SyncProgress(
+                        active = true,
+                        peerName = displayTarget,
+                        stage = "Preparing library, history, and settings…",
+                        fraction = 0.15f,
+                    )
+                val url = "$normalized/sync/v1"
                 val localPayload = exportPayload(database, deviceId, deviceName, downloadedIds)
+
+                _syncProgress.value =
+                    SyncProgress(
+                        active = true,
+                        peerName = displayTarget,
+                        stage = "Syncing with $displayTarget…",
+                        fraction = 0.45f,
+                    )
                 val response =
                     httpClient.post(url) {
                         contentType(ContentType.Application.Json)
@@ -379,7 +527,28 @@ object CrossDeviceSyncEngine {
                 val responseText = response.bodyAsText()
                 val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(responseText)
 
+                _syncProgress.value =
+                    SyncProgress(
+                        active = true,
+                        peerName = peerPayload.deviceName.ifBlank { displayTarget },
+                        stage = "Merging songs, playlists, history & downloads…",
+                        fraction = 0.80f,
+                    )
                 val mergeResult = mergePayload(database, peerPayload)
+
+                rememberPairedPeer(
+                    deviceId = peerPayload.deviceId,
+                    deviceName = peerPayload.deviceName,
+                    endpoint = normalized,
+                )
+
+                _syncProgress.value =
+                    SyncProgress(
+                        active = false,
+                        peerName = peerPayload.deviceName.ifBlank { displayTarget },
+                        stage = "Sync complete",
+                        fraction = 1f,
+                    )
                 _lastSyncResult.value = mergeResult
                 Result.success(mergeResult)
             } catch (e: Exception) {
@@ -388,12 +557,59 @@ object CrossDeviceSyncEngine {
                         isSuccess = false,
                         errorMessage = e.message ?: "Sync connection failed",
                     )
+                _syncProgress.value = SyncProgress(active = false, peerName = displayTarget, stage = "", fraction = 0f)
                 _lastSyncResult.value = errorResult
                 Result.failure(e)
             } finally {
                 _isSyncing.value = false
             }
         }
+
+    suspend fun syncAllPairedPeers(): CrossDeviceSyncResult {
+        val db = localDatabaseProvider?.invoke() ?: return CrossDeviceSyncResult(isSuccess = false, errorMessage = "Database unavailable")
+        val peers = _pairedPeers.value
+        if (peers.isEmpty()) return CrossDeviceSyncResult(isSuccess = false, errorMessage = "No paired sync devices")
+
+        val downloaded = localDownloadsProvider?.invoke().orEmpty()
+        var totalSongs = 0
+        var totalPlaylists = 0
+        var totalHistory = 0
+        var totalDownloads = 0
+        var anySuccess = false
+        var lastError: String? = null
+
+        for (peer in peers) {
+            val result =
+                syncWithPeer(
+                    peerEndpoint = peer.endpoint,
+                    database = db,
+                    deviceId = Settings.shared.deviceConnectDeviceId,
+                    deviceName = Settings.shared.deviceConnectDeviceName,
+                    downloadedIds = downloaded,
+                )
+            result.onSuccess { res ->
+                anySuccess = true
+                totalSongs += res.songsMerged
+                totalPlaylists += res.playlistsMerged
+                totalHistory += res.historyMerged
+                totalDownloads += res.downloadsQueued
+            }.onFailure { err ->
+                lastError = err.message
+            }
+        }
+
+        val aggregated =
+            CrossDeviceSyncResult(
+                songsMerged = totalSongs,
+                playlistsMerged = totalPlaylists,
+                historyMerged = totalHistory,
+                downloadsQueued = totalDownloads,
+                isSuccess = anySuccess,
+                errorMessage = if (anySuccess) null else (lastError ?: "Sync failed"),
+            )
+        _lastSyncResult.value = aggregated
+        return aggregated
+    }
 
     suspend fun handleIncomingSync(
         incomingJson: String,

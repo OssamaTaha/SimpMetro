@@ -327,6 +327,11 @@ class App :
         get<CoroutineScope>().launch(Dispatchers.IO) {
             CrossDeviceSyncServer.ensureStarted()
         }
+        CrossDeviceSyncEngine.startAutoSync(get<CoroutineScope>())
+        PlaybackNetworkStateStore.updateOfflineOverrides(
+            offlineMode = Settings.shared.offlineMode,
+            actOfflineOnCellular = Settings.shared.actOfflineOnCellular,
+        )
         CrossDeviceSyncEngine.localDownloadsProvider = {
             get<MusicDatabase>().dao().cachedAudioIdsByKind(KIND_DOWNLOAD).first()
         }

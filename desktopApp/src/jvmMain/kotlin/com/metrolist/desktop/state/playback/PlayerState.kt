@@ -2939,13 +2939,7 @@ object PlayerState {
             PlaybackFetchResult(failure = e)
         }
 
-    private fun playbackAudioQuality(): AudioQuality =
-        try {
-            AudioQuality
-                .valueOf(Settings.shared.audioQuality)
-        } catch (_: Exception) {
-            AudioQuality.AUTO
-        }
+    private fun playbackAudioQuality(): AudioQuality = Settings.shared.effectiveAudioQuality()
 
     private suspend fun showPlaybackFetchError(error: Throwable) {
         reportPlayerError(playbackFetchErrorMessage(error), error)

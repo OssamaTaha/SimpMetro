@@ -659,12 +659,7 @@ object DownloadManager {
         return getDownloadMetadata(songId)?.toPlaybackResource(storedAudioReportingSong(song, database))?.copy(url = path)
     }
 
-    private fun resolveAudioQuality(): AudioQuality =
-        try {
-            AudioQuality.valueOf(Settings.shared.audioQuality)
-        } catch (_: Exception) {
-            AudioQuality.AUTO
-        }
+    private fun resolveAudioQuality(): AudioQuality = Settings.shared.effectiveAudioQuality()
 
     private suspend fun resolvePlaybackResource(
         song: SongItem,

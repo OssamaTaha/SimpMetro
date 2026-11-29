@@ -236,6 +236,7 @@ import com.metrolist.shared.utils.OsUtil
 import com.metrolist.shared.utils.XdgUtils
 import com.metrolist.shared.utils.isCrashReportingAvailable
 import com.metrolist.shared.youtube.di.sharedModule
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1010,6 +1011,11 @@ private fun runDesktopApp(args: Array<String>) {
             applicationScope.launch(Dispatchers.IO) {
                 CrossDeviceSyncServer.ensureStarted()
             }
+            CrossDeviceSyncEngine.startAutoSync(applicationScope)
+            PlaybackNetworkStateStore.updateOfflineOverrides(
+                offlineMode = Settings.shared.offlineMode,
+                actOfflineOnCellular = Settings.shared.actOfflineOnCellular,
+            )
             CrossDeviceSyncEngine.localDownloadsProvider = {
                 DownloadManager.downloadStates.value
                     .filterValues { it == DownloadState.DOWNLOADED }

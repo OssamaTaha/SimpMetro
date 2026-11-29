@@ -19,6 +19,7 @@ import com.metrolist.shared.db.statisticsSongs
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -194,6 +195,14 @@ class SmartDownloadEngine(
         maxStorageLimitGb: Int = 2,
     ): Int =
         withContext(Dispatchers.IO) {
+            if (Settings.shared.offlineMode) {
+                Timber.d("SmartDownload: Aborting sync - Offline mode is active")
+                return@withContext 0
+            }
+            if (Settings.shared.smartDownloadWifiOnly && PlaybackNetworkStateStore.rawCurrent.isCellular) {
+                Timber.d("SmartDownload: Aborting sync - On cellular data while Wi-Fi only is enabled")
+                return@withContext 0
+            }
             pruneToQuota(quota = quota, maxStorageLimitGb = maxStorageLimitGb)
 
             val audioCacheManager = GlobalContext.get().getOrNull<AudioCacheManager>()

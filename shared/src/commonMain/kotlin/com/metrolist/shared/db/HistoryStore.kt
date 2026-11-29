@@ -12,6 +12,7 @@ import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.state.GlobalYouTubeRepository
+import com.metrolist.shared.sync.CrossDeviceSyncEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -457,6 +458,9 @@ suspend fun MusicDatabase.recordHistoryPlay(
         if (id > 0) {
             if (source == "LOCAL" && playTimeMs != null && playTimeMs > 0) {
                 dao.incrementTotalPlayTime(song.id, playTimeMs)
+            }
+            if (source == "LOCAL") {
+                CrossDeviceSyncEngine.notifyLocalChange()
             }
             dao.insert(
                 HistorySnapshot(

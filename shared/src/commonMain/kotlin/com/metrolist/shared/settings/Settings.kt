@@ -10,6 +10,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.shared.api.lyrics.AiProviderPresets
 import com.metrolist.shared.backup.AutoBackupFrequency
 import com.metrolist.shared.constants.ActiveLyricsTextPositionKey
@@ -355,6 +356,16 @@ class Settings(
     var smartDownloadWifiOnly by preference("smart_download_wifi_only", true)
     var smartDownloadChargingOnly by preference("smart_download_charging_only", false)
     var smartDownloadedSongIds by preference("smart_downloaded_song_ids", "")
+
+    // Offline & Data Saver
+    var offlineMode by preference("offline_mode", false)
+    var dataSaverEnabled by preference("data_saver_enabled", false)
+    var autoDataSaverOnCellular by preference("auto_data_saver_on_cellular", true)
+    var actOfflineOnCellular by preference("act_offline_on_cellular", false)
+
+    // Cross-Device Continuous Sync
+    var pairedSyncPeersJson by preference("paired_sync_peers_json", "[]")
+    var autoSyncPairedDevices by preference("auto_sync_paired_devices", true)
 
     var appLayout by preference(AppLayout.EXPRESS)
     var showMiniplayer by preference(false)
@@ -731,8 +742,21 @@ class Settings(
     var enableAnimatedCovers by preference(false)
     var disableAnimatedArtworkOnMobileData by preference(DisableAnimatedArtworkOnMobileDataKey, false)
 
-    fun isAnimatedArtworkAllowedOnNetwork(network: PlaybackNetworkState = PlaybackNetworkStateStore.current): Boolean =
-        !disableAnimatedArtworkOnMobileData || !network.isCellular
+    fun isDataSaverActive(network: PlaybackNetworkState = PlaybackNetworkStateStore.rawCurrent): Boolean =
+        dataSaverEnabled || (autoDataSaverOnCellular && network.isCellular)
+
+    fun isOfflineActive(network: PlaybackNetworkState = PlaybackNetworkStateStore.current): Boolean =
+        offlineMode || !network.connected || (actOfflineOnCellular && network.isCellular)
+
+    fun effectiveAudioQuality(network: PlaybackNetworkState = PlaybackNetworkStateStore.rawCurrent): AudioQuality =
+        if (isDataSaverActive(network)) {
+            AudioQuality.LOW
+        } else {
+            runCatching { AudioQuality.valueOf(audioQuality) }.getOrDefault(AudioQuality.AUTO)
+        }
+
+    fun isAnimatedArtworkAllowedOnNetwork(network: PlaybackNetworkState = PlaybackNetworkStateStore.rawCurrent): Boolean =
+        !isOfflineActive(network) && !isDataSaverActive(network) && (!disableAnimatedArtworkOnMobileData || !network.isCellular)
 
     var enableAppleMusicArtistImages by preference(AppleMusicArtistImagesKey, false)
     var enableAppleMusicArtistVideos by preference(AppleMusicArtistVideosKey, enableAppleMusicArtistImages)

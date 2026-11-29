@@ -25,7 +25,7 @@ suspend fun downloadSabrAudio(
     maxBytes: Long = 512L * 1024 * 1024,
 ) {
     val bootstrap = requireNotNull(resource.sabrBootstrap)
-    val quality = runCatching { AudioQuality.valueOf(Settings.shared.audioQuality) }.getOrDefault(AudioQuality.AUTO)
+    val quality = Settings.shared.effectiveAudioQuality()
     val chunks =
         renewingSabrDownload(
             resource,

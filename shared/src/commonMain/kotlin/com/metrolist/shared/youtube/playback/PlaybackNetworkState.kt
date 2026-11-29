@@ -16,13 +16,40 @@ data class PlaybackNetworkState(
 }
 
 object PlaybackNetworkStateStore {
-    private val _state = MutableStateFlow(PlaybackNetworkState(scope = "", connected = true))
+    @Volatile
+    private var rawState = PlaybackNetworkState(scope = "", connected = true)
+
+    @Volatile
+    private var forceOffline: Boolean = false
+
+    @Volatile
+    private var offlineOnCellular: Boolean = false
+
+    private val _state = MutableStateFlow(rawState)
     val state: StateFlow<PlaybackNetworkState> = _state.asStateFlow()
 
     val current: PlaybackNetworkState
         get() = _state.value
 
+    val rawCurrent: PlaybackNetworkState
+        get() = rawState
+
     fun publish(state: PlaybackNetworkState) {
-        _state.value = state
+        rawState = state
+        _state.value = effectiveState(state)
+    }
+
+    fun updateOfflineOverrides(
+        offlineMode: Boolean,
+        actOfflineOnCellular: Boolean,
+    ) {
+        forceOffline = offlineMode
+        offlineOnCellular = actOfflineOnCellular
+        _state.value = effectiveState(rawState)
+    }
+
+    private fun effectiveState(raw: PlaybackNetworkState): PlaybackNetworkState {
+        val blocked = forceOffline || (offlineOnCellular && raw.isCellular)
+        return if (blocked && raw.connected) raw.copy(connected = false) else raw
     }
 }

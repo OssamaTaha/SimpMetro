@@ -49,6 +49,27 @@ data class SyncBookmark(
 )
 
 @Serializable
+data class SyncSearchEntry(
+    val query: String,
+    val timestamp: Long = 0L,
+)
+
+@Serializable
+data class SyncPreferences(
+    val audioQuality: String = "AUTO",
+    val smartDownloadEnabled: Boolean = false,
+    val smartDownloadQuota: Int = 100,
+    val smartDownloadStorageLimitGb: Int = 2,
+    val smartDownloadIncludePlaylists: Boolean = false,
+    val smartDownloadWifiOnly: Boolean = true,
+    val songCacheEnabled: Boolean = true,
+    val preCacheNextSong: Boolean = true,
+    val dataSaverEnabled: Boolean = false,
+    val autoDataSaverOnCellular: Boolean = true,
+    val actOfflineOnCellular: Boolean = false,
+)
+
+@Serializable
 data class SyncAuthSession(
     val cookie: String = "",
     val visitorData: String = "",
@@ -62,18 +83,21 @@ data class SyncAuthSession(
 
 @Serializable
 data class CrossDeviceSyncPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val deviceId: String,
     val deviceName: String,
     val timestamp: Long,
+    val senderEndpoint: String? = null,
     val songs: List<SyncSong> = emptyList(),
     val playlists: List<SyncPlaylist> = emptyList(),
     val history: List<SyncHistoryEntry> = emptyList(),
     val artists: List<SyncBookmark> = emptyList(),
     val albums: List<SyncBookmark> = emptyList(),
+    val searchHistory: List<SyncSearchEntry> = emptyList(),
     val downloadedSongIds: List<String> = emptyList(),
     val authCookie: String? = null,
     val authSession: SyncAuthSession? = null,
+    val preferences: SyncPreferences? = null,
 )
 
 @Serializable
@@ -84,4 +108,19 @@ data class CrossDeviceSyncResult(
     val downloadsQueued: Int = 0,
     val isSuccess: Boolean = true,
     val errorMessage: String? = null,
+)
+
+@Serializable
+data class PairedSyncPeer(
+    val deviceId: String,
+    val deviceName: String,
+    val endpoint: String,
+    val lastSyncedAt: Long = 0L,
+)
+
+data class SyncProgress(
+    val active: Boolean = false,
+    val peerName: String = "",
+    val stage: String = "",
+    val fraction: Float = 0f,
 )

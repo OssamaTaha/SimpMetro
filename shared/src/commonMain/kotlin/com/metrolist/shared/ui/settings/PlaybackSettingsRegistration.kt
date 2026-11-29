@@ -23,6 +23,7 @@ import com.metrolist.shared.utils.formatPlaybackPitch
 import com.metrolist.shared.utils.formatPlaybackSpeed
 import com.metrolist.shared.utils.playbackPitchToSemitones
 import com.metrolist.shared.utils.semitonesToPlaybackPitch
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
@@ -67,6 +68,46 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 ) {
                     settings.castEnabled = it
                 }
+            }
+        }
+        group("offlineAndDataSaver", stringResource(Res.string.offline_and_data_saver)) {
+            switch(
+                id = "offlineMode",
+                title = stringResource(Res.string.offline_mode),
+                description = stringResource(Res.string.offline_mode_desc),
+                checked = settings.offlineMode,
+            ) {
+                settings.offlineMode = it
+                PlaybackNetworkStateStore.updateOfflineOverrides(it, settings.actOfflineOnCellular)
+                host.onSettingChanged(SettingsChangeEffect.CONTENT, null)
+            }
+            switch(
+                id = "dataSaverEnabled",
+                title = stringResource(Res.string.data_saver),
+                description = stringResource(Res.string.data_saver_desc),
+                checked = settings.dataSaverEnabled,
+            ) {
+                settings.dataSaverEnabled = it
+                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+            }
+            switch(
+                id = "autoDataSaverOnCellular",
+                title = stringResource(Res.string.auto_data_saver_cellular),
+                description = stringResource(Res.string.auto_data_saver_cellular_desc),
+                checked = settings.autoDataSaverOnCellular,
+            ) {
+                settings.autoDataSaverOnCellular = it
+                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+            }
+            switch(
+                id = "actOfflineOnCellular",
+                title = stringResource(Res.string.act_offline_on_cellular),
+                description = stringResource(Res.string.act_offline_on_cellular_desc),
+                checked = settings.actOfflineOnCellular,
+            ) {
+                settings.actOfflineOnCellular = it
+                PlaybackNetworkStateStore.updateOfflineOverrides(settings.offlineMode, it)
+                host.onSettingChanged(SettingsChangeEffect.CONTENT, null)
             }
         }
         group("audio", stringResource(Res.string.general)) {

@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
@@ -199,10 +202,21 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
         group("librarySyncGroup", stringResource(Res.string.library_sync)) {
             val syncResult by CrossDeviceSyncEngine.lastSyncResult.collectAsState()
             val isSyncing by CrossDeviceSyncEngine.isSyncing.collectAsState()
+            val syncProgress by CrossDeviceSyncEngine.syncProgress.collectAsState()
+            val pairedSyncPeers by CrossDeviceSyncEngine.pairedPeers.collectAsState()
 
             var syncAddressInput by remember { mutableStateOf("") }
             var showQrCode by remember { mutableStateOf(false) }
             val syncScope = rememberCoroutineScope()
+
+            switch(
+                id = "autoSyncPairedDevices",
+                title = stringResource(Res.string.library_sync_auto_sync),
+                description = stringResource(Res.string.library_sync_auto_sync_desc),
+                checked = Settings.shared.autoSyncPairedDevices,
+            ) {
+                Settings.shared.autoSyncPairedDevices = it
+            }
 
             fun triggerSync(endpoint: String) {
                 val db = CrossDeviceSyncEngine.localDatabaseProvider?.invoke() ?: return
@@ -245,6 +259,64 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    if (pairedSyncPeers.isNotEmpty()) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                        Text(
+                            stringResource(Res.string.library_sync_paired_devices),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        pairedSyncPeers.forEach { peer ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        peer.deviceName.ifBlank { peer.endpoint },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        peer.endpoint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = { triggerSync(peer.endpoint) },
+                                        enabled = !isSyncing,
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(Res.string.library_sync_sync_device), maxLines = 1)
+                                    }
+                                    TextButton(
+                                        onClick = { CrossDeviceSyncEngine.forgetPairedPeer(peer.deviceId) },
+                                        enabled = !isSyncing,
+                                    ) {
+                                        Text(stringResource(Res.string.device_connect_forget), maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { syncScope.launch { CrossDeviceSyncEngine.syncAllPairedPeers() } },
+                            enabled = !isSyncing,
+                            modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(
+                                if (isSyncing) {
+                                    stringResource(Res.string.library_sync_syncing)
+                                } else {
+                                    stringResource(Res.string.library_sync_sync_all)
+                                },
                             )
                         }
                     }
@@ -329,6 +401,22 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                                 stringResource(Res.string.library_sync_connect_and_sync)
                             },
                         )
+                    }
+                    if (isSyncing || syncProgress.active) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            LinearProgressIndicator(
+                                progress = { syncProgress.fraction.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                "${syncProgress.stage} (${(syncProgress.fraction * 100).toInt()}%)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     if (syncResult != null) {
                         val res = syncResult!!

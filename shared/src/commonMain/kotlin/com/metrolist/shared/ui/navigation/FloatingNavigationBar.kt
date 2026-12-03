@@ -220,25 +220,22 @@ private fun <T> FloatingNavigationItem(
                     role = Role.Tab,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = ripple(),
-                ).padding(horizontal = 16.dp),
+                ).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        AnimatedVisibility(
-            visible = selected,
-            enter = fadeIn() + expandHorizontally(spring(dampingRatio = 0.9f, stiffness = 700f)),
-            exit = fadeOut() + shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 700f)),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = item.selectedIcon, contentDescription = null, tint = contentColor)
-                Spacer(Modifier.width(8.dp))
-            }
-        }
+        Icon(
+            imageVector = if (selected) item.selectedIcon else item.icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(6.dp))
         Text(
             text = item.label,
             color = contentColor,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

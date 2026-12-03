@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,11 +46,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkManager
+import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.playback.DownloadFailureCode
 import com.metrolist.android.playback.DownloadQueueState
 import com.metrolist.android.playback.DownloadRequest
 import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.android.playback.isRunnable
+import com.metrolist.android.playback.smartdownload.SmartDownloadWorker
 import com.metrolist.android.ui.screens.settings.SettingsSubScreen
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.continue_action
@@ -91,7 +95,10 @@ fun DownloadsScreen(onNavigateBack: () -> Unit) {
     val requests by manager.requests.collectAsStateWithLifecycle()
     val visible = remember(requests) { requests.pendingDownloads() }
     val context = LocalContext.current
-    var syncTriggered by remember { mutableStateOf(false) }
+    val workInfos by remember(context) {
+        WorkManager.getInstance(context).getWorkInfosByTagFlow(SmartDownloadWorker::class.java.name)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val isSyncing = remember(workInfos) { workInfos.any { !it.state.isFinished } }
 
     SettingsSubScreen(
         title = stringResource(Res.string.downloads),
@@ -139,17 +146,17 @@ fun DownloadsScreen(onNavigateBack: () -> Unit) {
                     }
                     Button(
                         onClick = {
-                            syncTriggered = true
-                            com.metrolist.android.playback.smartdownload.SmartDownloadWorker.triggerImmediate(
+                            SmartDownloadWorker.triggerImmediate(
                                 context,
                                 quota = Settings.shared.smartDownloadQuota,
                                 storageLimitGb = Settings.shared.smartDownloadStorageLimitGb,
                             )
                         },
+                        enabled = !isSyncing,
                         modifier = Modifier.padding(start = 8.dp),
                     ) {
                         Text(
-                            if (syncTriggered) {
+                            if (isSyncing) {
                                 stringResource(
                                     Res.string.smart_downloads_syncing,
                                 )
@@ -164,7 +171,10 @@ fun DownloadsScreen(onNavigateBack: () -> Unit) {
             if (visible.isEmpty()) {
                 DownloadsEmptyState()
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(bottom = LocalMiniPlayerBottomInset.current + 16.dp),
+                ) {
                     items(visible, key = { it.song.id }) { request ->
                         DownloadQueueRow(request, manager, Modifier.animateItem())
                     }

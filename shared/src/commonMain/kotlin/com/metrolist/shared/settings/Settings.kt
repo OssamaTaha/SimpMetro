@@ -165,6 +165,7 @@ import com.metrolist.shared.constants.SentryEnabledKey
 import com.metrolist.shared.constants.ShowBottomNavHomeKey
 import com.metrolist.shared.constants.ShowBottomNavLibraryKey
 import com.metrolist.shared.constants.ShowBottomNavSearchKey
+import com.metrolist.shared.constants.ShowBottomNavSettingsKey
 import com.metrolist.shared.constants.ShowExpressiveMiniPlayerLikeButtonKey
 import com.metrolist.shared.constants.ShowExpressiveMiniPlayerNextButtonKey
 import com.metrolist.shared.constants.ShowExpressiveMiniPlayerPlayPauseButtonKey
@@ -628,6 +629,7 @@ class Settings(
     var showBottomNavHome by preference(ShowBottomNavHomeKey, true)
     var showBottomNavSearch by preference(ShowBottomNavSearchKey, true)
     var showBottomNavLibrary by preference(ShowBottomNavLibraryKey, true)
+    var showBottomNavSettings by preference(ShowBottomNavSettingsKey, true)
     var speedDialArtworkRefreshTimes by blobPreference(SpeedDialArtworkRefreshTimesKey)
     var speedDialSurprisePinned by preference(SpeedDialSurprisePinnedKey, false)
 

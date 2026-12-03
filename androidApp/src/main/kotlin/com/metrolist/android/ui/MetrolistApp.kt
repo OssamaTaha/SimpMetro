@@ -1044,27 +1044,26 @@ fun MetrolistApp(
                     appAccountButton(Modifier.size(captionSize).systemGestureExclusion())
                     BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         if (currentRoute != Screen.Search) {
-                            if (maxWidth < 240.dp) {
+                            if (maxWidth < 300.dp) {
                                 IconButton(
                                     onClick = { navigator.navigateToRoot(Screen.Search) },
                                     modifier = Modifier.size(captionSize).systemGestureExclusion(),
                                     shapes = IconButtonDefaults.shapes(),
                                 ) {
-                                    Icon(MetrolistIcons.Outlined.Search, contentDescription = stringResource(Res.string.search))
+                                    Icon(MetrolistIcons.Outlined.Search, contentDescription = stringResource(Res.string.search), modifier = Modifier.size(24.dp))
                                 }
                             } else {
                                 Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth(0.6f)
-                                            .height(captionSize)
-                                            .systemGestureExclusion()
-                                            .clickable { navigator.navigateToRoot(Screen.Search) }
-                                            .padding(horizontal = 12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.6f)
+                                        .height(captionSize)
+                                        .systemGestureExclusion()
+                                        .clickable { navigator.navigateToRoot(Screen.Search) }
+                                        .padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Icon(MetrolistIcons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(MetrolistIcons.Outlined.Search, contentDescription = null, modifier = Modifier.size(24.dp))
                                     Text(stringResource(Res.string.search), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                                 }
                             }

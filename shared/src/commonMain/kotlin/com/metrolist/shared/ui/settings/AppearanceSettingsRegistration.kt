@@ -126,6 +126,12 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 enabled = !matugenActive,
             ) { settings.materialYouEnabled = it }
             switch(
+                id = "enableLiquidGlass",
+                title = "Liquid Glass UI",
+                description = "Frosted translucent glass effect for navigation bars & floating surfaces",
+                checked = settings.enableLiquidGlass,
+            ) { settings.enableLiquidGlass = it }
+            switch(
                 id = "uiEnhancements",
                 title = stringResource(Res.string.ui_enhancements),
                 description = stringResource(Res.string.ui_enhancements_description),
@@ -591,6 +597,10 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     SettingsChoice(PlayerType.MODERN.name, stringResource(Res.string.player_type_modern)),
                     SettingsChoice(PlayerType.VINTAGE.name, stringResource(Res.string.player_type_vintage)),
                     SettingsChoice(PlayerType.CLASSIC.name, stringResource(Res.string.player_type_classic)),
+                    SettingsChoice(PlayerType.APPLE_MUSIC.name, "Apple Music"),
+                    SettingsChoice(PlayerType.SOUNDCLOUD.name, "SoundCloud"),
+                    SettingsChoice(PlayerType.SPOTIFY.name, "Spotify"),
+                    SettingsChoice(PlayerType.M3_EXPRESSIVE.name, "Material 3 Expressive"),
                 )
             }
         val selectedPlayerType =

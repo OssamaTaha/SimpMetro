@@ -457,6 +457,7 @@ private fun ProfilesPage(
                 }
             }
         }
+        AudioEffectsSection()
         Text(
             stringResource(Res.string.equalizer_usage_warning),
             style = MaterialTheme.typography.bodySmall,

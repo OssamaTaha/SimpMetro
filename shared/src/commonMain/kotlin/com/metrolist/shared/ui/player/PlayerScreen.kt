@@ -2246,7 +2246,11 @@ fun PlayerScreen(
                                                     )
                                                 }
 
-                                                PlayerType.MODERN -> {
+                                                PlayerType.MODERN,
+                                                PlayerType.APPLE_MUSIC,
+                                                PlayerType.SOUNDCLOUD,
+                                                PlayerType.SPOTIFY,
+                                                PlayerType.M3_EXPRESSIVE -> {
                                                     PlayerPrimaryControls(
                                                         isPlaying = isPlaying,
                                                         isLoading = isPlaybackLoading && contentActive,

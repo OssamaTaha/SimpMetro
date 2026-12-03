@@ -11,9 +11,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import com.metrolist.shared.settings.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -109,6 +111,20 @@ private fun <T> FloatingNavigationBar(
     val pillItems = items.filter { it.key != separateKey }
     val separateItem = items.firstOrNull { it.key == separateKey }
 
+    val liquidGlass = Settings.shared.enableLiquidGlass
+    val barColor =
+        if (liquidGlass) {
+            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.74f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        }
+    val glassBorder =
+        if (liquidGlass) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        } else {
+            null
+        }
+
     Row(
         modifier =
             modifier
@@ -121,9 +137,10 @@ private fun <T> FloatingNavigationBar(
         Surface(
             modifier = Modifier.wrapContentWidth().height(FloatingBarHeight),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = barColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = FloatingBarShadow,
+            border = glassBorder,
+            shadowElevation = if (liquidGlass) 12.dp else FloatingBarShadow,
         ) {
             Row(
                 modifier = Modifier.wrapContentWidth().padding(horizontal = 8.dp),
@@ -144,7 +161,11 @@ private fun <T> FloatingNavigationBar(
         if (separateItem != null) {
             val selected = separateItem.key == selectedKey
             val container by animateColorAsState(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                if (selected) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (liquidGlass) 0.88f else 1f)
+                } else {
+                    barColor
+                },
                 label = "floatingSearchContainer",
             )
             val content by animateColorAsState(
@@ -157,7 +178,8 @@ private fun <T> FloatingNavigationBar(
                 shape = CircleShape,
                 color = container,
                 contentColor = content,
-                shadowElevation = FloatingBarShadow,
+                border = glassBorder,
+                shadowElevation = if (liquidGlass) 12.dp else FloatingBarShadow,
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(

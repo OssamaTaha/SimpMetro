@@ -164,6 +164,10 @@ enum class PlayerType {
     MODERN,
     VINTAGE,
     CLASSIC,
+    APPLE_MUSIC,
+    SOUNDCLOUD,
+    SPOTIFY,
+    M3_EXPRESSIVE,
 }
 
 enum class MiniPlayerType {

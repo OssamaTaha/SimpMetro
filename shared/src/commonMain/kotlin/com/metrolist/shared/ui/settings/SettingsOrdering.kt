@@ -55,6 +55,7 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                 SettingsPageId.APPEARANCE to "theme" -> {
                     listOf(
                         "themeMode",
+                        "enableLiquidGlass",
                         "matugen",
                         "materialYou",
                         "themeColor",
@@ -83,9 +84,11 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                         "seekDuration",
                         "playbackSpeed",
                         "sponsorBlockEnabled",
+                        "sponsorBlockCategories",
                         "skipSilence",
                         "skipSilenceInstant",
                         "autoSkipOnError",
+                        "radioAudioOnly",
                         "keepPausedOnSongChange",
                         "playbackPitch",
                         "varispeed",

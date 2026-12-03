@@ -448,6 +448,10 @@ internal fun ThemeSeedColorSetting(
                 Color(0xFF8C4A60) to Res.string.theme_color_rose,
                 Color(0xFF9C4146) to Res.string.theme_color_red,
                 Color(0xFF765A00) to Res.string.theme_color_gold,
+                Color(0xFF1DB954) to Res.string.theme_color_green, // Spotify Green
+                Color(0xFFFF5500) to Res.string.theme_color_gold,  // SoundCloud Orange
+                Color(0xFFFA243C) to Res.string.theme_color_rose,  // Apple Music Pink
+                Color(0xFFFF0000) to Res.string.theme_color_red,   // YouTube Music Red
             )
         }
     Column(

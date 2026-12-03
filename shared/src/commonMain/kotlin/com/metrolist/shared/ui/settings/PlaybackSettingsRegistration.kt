@@ -11,10 +11,31 @@
 
 package com.metrolist.shared.ui.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.*
+import com.metrolist.shared.playback.sponsorblock.SponsorBlockCategory
 import com.metrolist.shared.settings.KeepScreenOnMode
 import com.metrolist.shared.settings.LoudnessLevel
 import com.metrolist.shared.settings.Settings
@@ -125,10 +146,115 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             if (host.platform != SettingsPlatform.IOS) {
                 switch(
                     id = "sponsorBlockEnabled",
-                    title = stringResource(Res.string.sponsorblock_podcasts),
-                    description = stringResource(Res.string.sponsorblock_podcasts_description),
+                    title = "SponsorBlock",
+                    description = "Skip sponsored, intro, outro, and non-music segments on YouTube tracks & videos",
                     checked = settings.sponsorBlockEnabled,
                 ) { settings.sponsorBlockEnabled = it }
+                val selectedCategories = SponsorBlockCategory.parseConfigured(settings.sponsorBlockCategories)
+                custom(
+                    id = "sponsorBlockCategories",
+                    title = "SponsorBlock Categories",
+                    description = "${selectedCategories.size} categories active",
+                    enabled = settings.sponsorBlockEnabled,
+                ) { onSettingValueChanged ->
+                    var showDialog by remember { mutableStateOf(false) }
+                    var draftCategories by remember(settings.sponsorBlockCategories) {
+                        mutableStateOf(SponsorBlockCategory.parseConfigured(settings.sponsorBlockCategories))
+                    }
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = settings.sponsorBlockEnabled) {
+                                    draftCategories = SponsorBlockCategory.parseConfigured(settings.sponsorBlockCategories)
+                                    showDialog = true
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "SponsorBlock Categories",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text =
+                                    if (draftCategories.isEmpty()) {
+                                        "None selected"
+                                    } else {
+                                        SponsorBlockCategory.entries
+                                            .filter { it.apiValue in draftCategories }
+                                            .joinToString(", ") { it.displayName }
+                                    },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (showDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showDialog = false },
+                            title = { Text("SponsorBlock Categories") },
+                            text = {
+                                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                                    SponsorBlockCategory.entries.forEach { category ->
+                                        val isChecked = category.apiValue in draftCategories
+                                        Row(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        draftCategories =
+                                                            if (isChecked) {
+                                                                draftCategories - category.apiValue
+                                                            } else {
+                                                                draftCategories + category.apiValue
+                                                            }
+                                                    }
+                                                    .padding(vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Checkbox(
+                                                checked = isChecked,
+                                                onCheckedChange = { checked ->
+                                                    draftCategories =
+                                                        if (checked) {
+                                                            draftCategories + category.apiValue
+                                                        } else {
+                                                            draftCategories - category.apiValue
+                                                        }
+                                                },
+                                            )
+                                            Text(
+                                                text = category.displayName,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                modifier = Modifier.padding(start = 8.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        settings.sponsorBlockCategories = draftCategories.joinToString(",")
+                                        onSettingValueChanged()
+                                        showDialog = false
+                                    },
+                                ) {
+                                    Text(stringResource(Res.string.save))
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDialog = false }) {
+                                    Text(stringResource(Res.string.cancel))
+                                }
+                            },
+                        )
+                    }
+                }
             }
             switch(
                 id = "skipSilence",
@@ -168,6 +294,12 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 description = stringResource(Res.string.auto_skip_next_on_error_desc),
                 checked = settings.autoSkipNextOnError,
             ) { settings.autoSkipNextOnError = it }
+            switch(
+                id = "radioAudioOnly",
+                title = "Audio-only Radio",
+                description = "Prefer audio-only streams when playing radio mixes",
+                checked = settings.radioAudioOnly,
+            ) { settings.radioAudioOnly = it }
             inlineSlider(
                 id = "seekDuration",
                 title = stringResource(Res.string.seek_duration),
@@ -317,6 +449,26 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 enabled = settings.crossfadeEnabled,
             ) {
                 settings.crossfadeGapless = it
+                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+            }
+            switch(
+                id = "crossfadeDjMode",
+                title = "AutoMix (DJ Crossfade)",
+                description = "Smart loudness-aware chorus & intro transitions between tracks",
+                checked = settings.crossfadeDjMode,
+                enabled = settings.crossfadeEnabled,
+            ) {
+                settings.crossfadeDjMode = it
+                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+            }
+            switch(
+                id = "crossfadeSkipAlbum",
+                title = "Skip crossfade within album",
+                description = "Preserve continuous transitions between consecutive tracks on the same album",
+                checked = settings.crossfadeSkipAlbum,
+                enabled = settings.crossfadeEnabled,
+            ) {
+                settings.crossfadeSkipAlbum = it
                 host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
             }
         }

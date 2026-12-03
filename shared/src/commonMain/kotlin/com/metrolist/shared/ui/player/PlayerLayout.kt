@@ -522,7 +522,14 @@ internal fun TabletPlayerContent(
                                     canSeek = !isListenTogetherGuest,
                                     isCasting = castState.isConnected,
                                     songId = currentSong?.id,
-                                    progressColor = textBackgroundColor.takeIf { playerType == PlayerType.CLASSIC },
+                                    progressColor =
+                                        when (playerType) {
+                                            PlayerType.CLASSIC -> textBackgroundColor
+                                            PlayerType.SPOTIFY -> androidx.compose.ui.graphics.Color(0xFF1DB954)
+                                            PlayerType.SOUNDCLOUD -> androidx.compose.ui.graphics.Color(0xFFFF5500)
+                                            PlayerType.APPLE_MUSIC -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)
+                                            else -> null
+                                        },
                                     timerTextStyle = MaterialTheme.typography.labelLarge,
                                     isLive = uiState.isLive,
                                 )

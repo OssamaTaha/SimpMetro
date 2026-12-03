@@ -1,11 +1,10 @@
 package com.metrolist.shared.playback.sponsorblock
 
 import com.metrolist.shared.deviceconnect.DeviceCrypto
-import com.metrolist.shared.model.MusicVideoType
 import com.metrolist.shared.model.SongItem
-import com.metrolist.shared.model.parseMusicVideoType
 import com.metrolist.shared.network.ExpectedHttpFailureStatusCodes
 import com.metrolist.shared.network.createHttpClient
+import com.metrolist.shared.settings.Settings
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -26,14 +25,39 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+enum class SponsorBlockCategory(
+    val apiValue: String,
+    val displayName: String,
+) {
+    SPONSOR("sponsor", "Sponsor"),
+    SELF_PROMO("selfpromo", "Unpaid / Self Promotion"),
+    INTERACTION("interaction", "Interaction Reminder"),
+    INTRO("intro", "Intermission / Intro"),
+    OUTRO("outro", "Endcards / Credits"),
+    PREVIEW("preview", "Preview / Recap"),
+    MUSIC_OFF_TOPIC("music_offtopic", "Non-Music Section"),
+    POI_HIGHLIGHT("poi_highlight", "Highlight"),
+    FILLER("filler", "Filler Tangent / Jokes"),
+    ;
+
+    companion object {
+        fun parseConfigured(raw: String): Set<String> =
+            raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+}
+
 internal val sponsorBlockCategories = setOf("sponsor", "selfpromo", "interaction")
+
+internal fun canSkipSponsorBlockSegments(
+    song: SongItem?,
+    enabled: Boolean,
+): Boolean =
+    enabled && song != null && !song.isLocal && !song.isUploaded && !song.id.startsWith("local_")
 
 internal fun canSkipPodcastSegments(
     song: SongItem?,
     enabled: Boolean,
-): Boolean =
-    enabled && song != null && !song.isLocal && !song.isUploaded && !song.id.startsWith("local_") &&
-        parseMusicVideoType(song.musicVideoType) == MusicVideoType.PODCAST_EPISODE
+): Boolean = canSkipSponsorBlockSegments(song, enabled)
 
 internal data class SponsorBlockSegment(
     val startMs: Long,
@@ -43,6 +67,7 @@ internal data class SponsorBlockSegment(
 internal fun parseSponsorBlockSegments(
     body: String,
     videoId: String,
+    allowedCategories: Set<String> = sponsorBlockCategories,
 ): List<SponsorBlockSegment> {
     val videos = Json.parseToJsonElement(body) as? JsonArray ?: return emptyList()
     val video = videos.filterIsInstance<JsonObject>().firstOrNull { (it["videoID"] as? JsonPrimitive)?.contentOrNull == videoId }
@@ -51,7 +76,7 @@ internal fun parseSponsorBlockSegments(
         segments
             .mapNotNull { element ->
                 val segment = element as? JsonObject ?: return@mapNotNull null
-                if ((segment["category"] as? JsonPrimitive)?.contentOrNull !in sponsorBlockCategories ||
+                if ((segment["category"] as? JsonPrimitive)?.contentOrNull !in allowedCategories ||
                     (segment["actionType"] as? JsonPrimitive)?.contentOrNull != "skip"
                 ) {
                     return@mapNotNull null
@@ -96,14 +121,16 @@ class SponsorBlockClient internal constructor(
     internal suspend fun segments(
         song: SongItem?,
         enabled: Boolean,
+        categories: Set<String> = SponsorBlockCategory.parseConfigured(Settings.shared.sponsorBlockCategories),
     ): List<SponsorBlockSegment> {
-        if (!canSkipPodcastSegments(song, enabled)) return emptyList()
+        if (!canSkipSponsorBlockSegments(song, enabled) || categories.isEmpty()) return emptyList()
         val videoId = requireNotNull(song).id
+        val cacheKey = "$videoId:${categories.sorted().joinToString(",")}"
         return mutex.withLock {
-            cache[videoId]?.let {
+            cache[cacheKey]?.let {
                 val lifetime = if (it.segments.isEmpty()) 5.minutes else 1.hours
                 if (it.fetchedAt.elapsedNow() < lifetime) return@withLock it.segments
-                cache.remove(videoId)
+                cache.remove(cacheKey)
             }
             val segments =
                 try {
@@ -114,18 +141,22 @@ class SponsorBlockClient internal constructor(
                     val response =
                         httpClient.get("https://sponsor.ajay.app/api/skipSegments/$prefix") {
                             attributes.put(ExpectedHttpFailureStatusCodes, setOf(HttpStatusCode.NotFound.value))
-                            sponsorBlockCategories.forEach { parameter("category", it) }
+                            categories.forEach { parameter("category", it) }
                             parameter("actionType", "skip")
                             timeout { requestTimeoutMillis = 5_000 }
                         }
-                    if (response.status == HttpStatusCode.OK) parseSponsorBlockSegments(response.bodyAsText(), videoId) else emptyList()
+                    if (response.status == HttpStatusCode.OK) {
+                        parseSponsorBlockSegments(response.bodyAsText(), videoId, categories)
+                    } else {
+                        emptyList()
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     emptyList()
                 }
             if (cache.size >= 64) cache.remove(cache.keys.first())
-            cache[videoId] = CachedSegments(segments, TimeSource.Monotonic.markNow())
+            cache[cacheKey] = CachedSegments(segments, TimeSource.Monotonic.markNow())
             segments
         }
     }

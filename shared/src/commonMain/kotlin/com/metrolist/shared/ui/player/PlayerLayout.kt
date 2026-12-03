@@ -70,6 +70,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,6 +104,9 @@ import androidx.compose.ui.zIndex
 import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.ui.player.styles.ShareLyricsCardDialog
+import com.metrolist.shared.ui.player.styles.SoundCloudWaveformSeekbar
+import com.metrolist.shared.ui.player.styles.SpotifyLyricsPreviewCard
 import com.metrolist.shared.generated.resources.action_like
 import com.metrolist.shared.generated.resources.album_art
 import com.metrolist.shared.generated.resources.cast
@@ -1443,18 +1447,41 @@ internal fun LandscapePlayerContent(
                         val progressAndControls: @Composable ColumnScope.() -> Unit = {
                             Spacer(modifier = Modifier.height(if (compactHeight) 8.dp else 16.dp))
 
-                            PlayerProgressSlider(
-                                viewModel = viewModel,
-                                duration = duration,
-                                isPlaying = isPlaying,
-                                textBackgroundColor = controlsColor,
-                                canSeek = !isListenTogetherGuest,
-                                isCasting = castState.isConnected,
-                                songId = currentSong?.id,
-                                progressColor = controlsColor.takeIf { isClassic },
-                                timerTextStyle = MaterialTheme.typography.labelLarge,
-                                isLive = uiState.isLive,
-                            )
+                            if (playerType == PlayerType.SOUNDCLOUD && !uiState.isLive && currentSong != null) {
+                                val scPosition by viewModel.currentPosition.collectWhilePlayerActive(LocalPlayerPositionActive.current)
+                                SoundCloudWaveformSeekbar(
+                                    songId = currentSong.id,
+                                    positionMs = scPosition,
+                                    durationMs = duration,
+                                    isPlaying = isPlaying,
+                                    playedColor = Color(0xFFFF5500),
+                                    unplayedColor = controlsColor.copy(alpha = 0.4f),
+                                    onSeek = { fraction ->
+                                        if (!isListenTogetherGuest && duration > 0L) {
+                                            viewModel.seekTo(fraction, duration, currentSong.id)
+                                        }
+                                    },
+                                )
+                            } else {
+                                PlayerProgressSlider(
+                                    viewModel = viewModel,
+                                    duration = duration,
+                                    isPlaying = isPlaying,
+                                    textBackgroundColor = controlsColor,
+                                    canSeek = !isListenTogetherGuest,
+                                    isCasting = castState.isConnected,
+                                    songId = currentSong?.id,
+                                    progressColor =
+                                        when {
+                                            isClassic -> controlsColor
+                                            playerType == PlayerType.SPOTIFY -> Color(0xFF1DB954)
+                                            playerType == PlayerType.APPLE_MUSIC -> Color.White.copy(alpha = 0.92f)
+                                            else -> null
+                                        },
+                                    timerTextStyle = MaterialTheme.typography.labelLarge,
+                                    isLive = uiState.isLive,
+                                )
+                            }
 
                             if (centerControls) {
                                 Spacer(Modifier.height(24.dp))
@@ -1585,6 +1612,14 @@ internal fun LandscapePlayerContent(
                                         }
                                     }
                                 }
+                            }
+                            if (playerType == PlayerType.SPOTIFY && !uiState.isLyricsVisible && !isTv) {
+                                Spacer(Modifier.height(14.dp))
+                                SpotifyLyricsPreviewCard(
+                                    currentLyricLine = uiState.lyrics.firstOrNull { it.text.isNotBlank() }?.text,
+                                    accentColor = Color(0xFF1DB954),
+                                    onOpenLyrics = { onIsLyricsVisibleChange(true) },
+                                )
                             }
                             if (!isTv && !centerControls) Spacer(Modifier.weight(1f))
                         }
@@ -1822,14 +1857,30 @@ internal fun LyricsViewWithPosition(
 ) {
     val uiState by viewModel.uiState.collectWhilePlayerActive(LocalPlayerPositionActive.current)
     val shareLyrics = LocalPlayerPlatform.current.lyricsShareAction(viewModel)
+    var pendingShareLyric by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val displayedProvider = if (isLocalLyricsProvider(provider)) stringResource(Res.string.local) else provider
     val providedByText = displayedProvider?.let { stringResource(Res.string.lyrics_provided_by, it) }
+
+    pendingShareLyric?.let { lyric ->
+        val song = uiState.currentSong
+        ShareLyricsCardDialog(
+            songTitle = song?.title.orEmpty(),
+            artistName = song?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            lyricText = lyric,
+            accentColor = MaterialTheme.colorScheme.primary,
+            onShareText = { formatted -> shareLyrics?.invoke(formatted) },
+            onDismiss = { pendingShareLyric = null },
+        )
+    }
 
     LyricsView(
         noLyricsText = stringResource(Res.string.lyrics_not_found),
         translationProgress = uiState.lyricsTranslationProgress,
         autoScrollText = stringResource(Res.string.lyrics_auto_scroll_btn),
-        onShareSelection = shareLyrics,
+        onShareSelection =
+            shareLyrics?.let {
+                { selected -> pendingShareLyric = selected }
+            },
         lyricsProvidedBy = { providerName -> providedByText?.takeIf { providerName == displayedProvider } ?: providerName },
         lyrics = lyrics,
         songwriters = songwriters,

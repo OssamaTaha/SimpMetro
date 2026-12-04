@@ -906,7 +906,7 @@ fun MetrolistApp(
             } else {
                 navigationBarBottomPadding
             }
-        val floatingContentInset = if (useFloatingNavBar && shouldShowNavigationBar) floatingNavBarHeight else 0.dp
+        val floatingContentInset = if (useFloatingNavBar && shouldShowNavigationBar) maxOf(floatingNavBarHeight, safeBottomPadding) else 0.dp
         val visibleMiniPlayerContentInset =
             (if (shouldRenderMiniPlayer) miniPlayerHeight + miniPlayerBottomSpacing else 0.dp) + floatingContentInset
         val miniPlayerContentInset = {

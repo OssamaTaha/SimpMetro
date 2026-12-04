@@ -279,8 +279,12 @@ private fun ProfilesPage(
         }
     }
 
+    val bottomInset = LocalSettingsPageBottomPadding.current
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 16.dp, bottom = 16.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Surface(

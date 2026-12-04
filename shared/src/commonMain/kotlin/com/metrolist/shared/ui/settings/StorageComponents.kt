@@ -286,9 +286,14 @@ fun StorageSliderRow(
         Column {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            key(value, revision) {
-                var draft by remember { mutableStateOf(value) }
-                val sliderState = remember(steps) { SliderState(value = draft, trackRange = 0f..steps.toFloat(), steps = steps - 1) }
+            val safeSteps = steps.coerceAtLeast(1)
+            val clampedValue = value.coerceIn(0f, safeSteps.toFloat())
+            key(clampedValue, revision) {
+                var draft by remember { mutableStateOf(clampedValue) }
+                val sliderState =
+                    remember(safeSteps) {
+                        SliderState(value = draft, trackRange = 0f..safeSteps.toFloat(), steps = safeSteps - 1)
+                    }
                 sliderState.value = draft
                 Slider(
                     state = sliderState,

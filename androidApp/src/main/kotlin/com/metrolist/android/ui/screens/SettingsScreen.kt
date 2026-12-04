@@ -424,7 +424,6 @@ fun SettingsScreen(
                     externalPages = setOf(SettingsPageId.SUPPORTED_LINKS),
                     onPageChanged = { page ->
                         if (page != currentPage) {
-                            currentPage?.let(pageViewModels::clearKey)
                             currentPage = page
                         }
                     },
@@ -496,6 +495,11 @@ fun SettingsScreen(
                         if (page == SettingsPageId.SUPPORTED_LINKS) openSupportedLinks()
                     },
                     pageContent = { page, onBack, onNavigate ->
+                        DisposableEffect(page) {
+                            onDispose {
+                                if (page != currentPage) pageViewModels.clearKey(page)
+                            }
+                        }
                         CompositionLocalProvider(
                             LocalViewModelStoreOwner provides rememberViewModelStoreOwner(page, pageViewModels),
                         ) {

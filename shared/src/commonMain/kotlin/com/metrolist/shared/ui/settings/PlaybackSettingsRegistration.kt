@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -39,6 +39,7 @@ import com.metrolist.shared.playback.sponsorblock.SponsorBlockCategory
 import com.metrolist.shared.settings.KeepScreenOnMode
 import com.metrolist.shared.settings.LoudnessLevel
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.utils.formatPlaybackPitch
 import com.metrolist.shared.utils.formatPlaybackSpeed
@@ -146,15 +147,26 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             if (host.platform != SettingsPlatform.IOS) {
                 switch(
                     id = "sponsorBlockEnabled",
-                    title = "SponsorBlock",
-                    description = "Skip sponsored, intro, outro, and non-music segments on YouTube tracks & videos",
+                    title = stringResource(Res.string.sponsorblock_title),
+                    description = stringResource(Res.string.sponsorblock_description),
                     checked = settings.sponsorBlockEnabled,
                 ) { settings.sponsorBlockEnabled = it }
                 val selectedCategories = SponsorBlockCategory.parseConfigured(settings.sponsorBlockCategories)
+                val categoriesTitle = stringResource(Res.string.sponsorblock_categories)
+                val noneSelectedLabel = stringResource(Res.string.sponsorblock_none_selected)
+                val activeCategoryLabels =
+                    SponsorBlockCategory.entries
+                        .filter { it.apiValue in selectedCategories }
+                        .map { it.localizedLabel() }
                 custom(
                     id = "sponsorBlockCategories",
-                    title = "SponsorBlock Categories",
-                    description = "${selectedCategories.size} categories active",
+                    title = categoriesTitle,
+                    description =
+                        pluralStringResource(
+                            Res.plurals.sponsorblock_categories_active,
+                            selectedCategories.size,
+                            selectedCategories.size,
+                        ),
                     enabled = settings.sponsorBlockEnabled,
                 ) { onSettingValueChanged ->
                     var showDialog by remember { mutableStateOf(false) }
@@ -175,18 +187,16 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "SponsorBlock Categories",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = categoriesTitle,
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text =
-                                    if (draftCategories.isEmpty()) {
-                                        "None selected"
+                                    if (activeCategoryLabels.isEmpty()) {
+                                        noneSelectedLabel
                                     } else {
-                                        SponsorBlockCategory.entries
-                                            .filter { it.apiValue in draftCategories }
-                                            .joinToString(", ") { it.displayName }
+                                        activeCategoryLabels.joinToString(", ")
                                     },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -196,7 +206,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     if (showDialog) {
                         AlertDialog(
                             onDismissRequest = { showDialog = false },
-                            title = { Text("SponsorBlock Categories") },
+                            title = { Text(categoriesTitle) },
                             text = {
                                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                                     SponsorBlockCategory.entries.forEach { category ->
@@ -228,7 +238,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                                                 },
                                             )
                                             Text(
-                                                text = category.displayName,
+                                                text = category.localizedLabel(),
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 modifier = Modifier.padding(start = 8.dp),
                                             )
@@ -243,12 +253,13 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                                         onSettingValueChanged()
                                         showDialog = false
                                     },
+                                    shapes = ButtonDefaults.shapes(),
                                 ) {
                                     Text(stringResource(Res.string.save))
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showDialog = false }) {
+                                TextButton(onClick = { showDialog = false }, shapes = ButtonDefaults.shapes()) {
                                     Text(stringResource(Res.string.cancel))
                                 }
                             },
@@ -296,8 +307,8 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             ) { settings.autoSkipNextOnError = it }
             switch(
                 id = "radioAudioOnly",
-                title = "Audio-only Radio",
-                description = "Prefer audio-only streams when playing radio mixes",
+                title = stringResource(Res.string.radio_audio_only),
+                description = stringResource(Res.string.radio_audio_only_description),
                 checked = settings.radioAudioOnly,
             ) { settings.radioAudioOnly = it }
             inlineSlider(
@@ -312,7 +323,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                         },
                     ),
                 valueLabel = stringResource(Res.string.settings_seconds_value, settings.seekDurationSeconds),
-                value = settings.seekDurationSeconds.toFloat(),
+                value = settings.seekDurationSeconds.toFloat().coerceIn(5f, 30f),
                 defaultValue = settings.defaultValue(settings::seekDurationSeconds).toFloat(),
                 range = 5f..30f,
                 steps = 4,
@@ -372,7 +383,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                         id = "playbackPitch",
                         title = stringResource(Res.string.playback_pitch),
                         valueLabel = formatPlaybackPitch(playbackPitchSemitones),
-                        value = playbackPitchSemitones,
+                        value = playbackPitchSemitones.coerceIn(-12f, 12f),
                         defaultValue = playbackPitchToSemitones(settings.defaultValue(settings::playbackPitch)),
                         range = -12f..12f,
                         steps = 479,
@@ -397,7 +408,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             choice(
                 id = "loudnessLevel",
                 title = stringResource(Res.string.loudness_level),
-                valueLabel = loudnessLevelChoices.first { it.id == settings.loudnessLevel.name }.label,
+                valueLabel = loudnessLevelChoices.selectedLabel(settings.loudnessLevel.name),
                 choices = loudnessLevelChoices,
                 selectedChoiceId = settings.loudnessLevel.name,
                 enabled = settings.audioNormalization,
@@ -432,7 +443,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                         settings.crossfadeDuration.roundToInt(),
                         settings.crossfadeDuration.roundToInt(),
                     ),
-                value = settings.crossfadeDuration,
+                value = settings.crossfadeDuration.coerceIn(1f, 15f),
                 defaultValue = settings.defaultValue(settings::crossfadeDuration),
                 range = 1f..15f,
                 steps = 13,
@@ -453,22 +464,12 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             }
             switch(
                 id = "crossfadeDjMode",
-                title = "AutoMix (DJ Crossfade)",
-                description = "Smart loudness-aware chorus & intro transitions between tracks",
+                title = stringResource(Res.string.crossfade_dj_mode),
+                description = stringResource(Res.string.crossfade_dj_mode_description),
                 checked = settings.crossfadeDjMode,
                 enabled = settings.crossfadeEnabled,
             ) {
                 settings.crossfadeDjMode = it
-                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
-            }
-            switch(
-                id = "crossfadeSkipAlbum",
-                title = "Skip crossfade within album",
-                description = "Preserve continuous transitions between consecutive tracks on the same album",
-                checked = settings.crossfadeSkipAlbum,
-                enabled = settings.crossfadeEnabled,
-            ) {
-                settings.crossfadeSkipAlbum = it
                 host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
             }
         }
@@ -590,7 +591,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 choice(
                     id = "keepScreenOnMode",
                     title = stringResource(Res.string.keep_screen_on),
-                    valueLabel = choices.first { it.id == settings.keepScreenOnMode.name }.label,
+                    valueLabel = choices.selectedLabel(settings.keepScreenOnMode.name),
                     choices = choices,
                     selectedChoiceId = settings.keepScreenOnMode.name,
                     description = stringResource(Res.string.settings_screen_awake_summary),
@@ -599,3 +600,19 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
         }
     }
 }
+
+@Composable
+private fun SponsorBlockCategory.localizedLabel(): String =
+    stringResource(
+        when (this) {
+            SponsorBlockCategory.SPONSOR -> Res.string.sponsorblock_category_sponsor
+            SponsorBlockCategory.SELF_PROMO -> Res.string.sponsorblock_category_self_promo
+            SponsorBlockCategory.INTERACTION -> Res.string.sponsorblock_category_interaction
+            SponsorBlockCategory.INTRO -> Res.string.sponsorblock_category_intro
+            SponsorBlockCategory.OUTRO -> Res.string.sponsorblock_category_outro
+            SponsorBlockCategory.PREVIEW -> Res.string.sponsorblock_category_preview
+            SponsorBlockCategory.MUSIC_OFF_TOPIC -> Res.string.sponsorblock_category_music_off_topic
+            SponsorBlockCategory.POI_HIGHLIGHT -> Res.string.sponsorblock_category_poi_highlight
+            SponsorBlockCategory.FILLER -> Res.string.sponsorblock_category_filler
+        },
+    )

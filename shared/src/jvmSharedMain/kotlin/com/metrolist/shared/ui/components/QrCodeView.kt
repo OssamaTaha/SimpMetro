@@ -31,12 +31,14 @@ actual fun QrCodeView(
     backgroundColor: Color,
     codeColor: Color,
 ) {
-    val bitMatrix = remember(content) {
+    val bitMatrix =
+        remember(content) {
         runCatching {
-            val hints = mapOf(
-                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 1,
-            )
+            val hints =
+                mapOf(
+                    EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                    EncodeHintType.MARGIN to 1,
+                )
             QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 256, 256, hints)
         }.getOrNull()
     }

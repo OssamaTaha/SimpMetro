@@ -329,7 +329,15 @@ fun <T> AdaptiveNavigationScaffold(
                         )
                     }
                 },
-                label = { Text(item.label, fontFamily = MaterialTheme.typography.labelLarge.fontFamily) },
+                label = {
+                    Text(
+                        item.label,
+                        fontFamily = MaterialTheme.typography.labelLarge.fontFamily,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 modifier = itemModifier(item.key),
                 navigationSuiteType = navigationSuiteType,
             )

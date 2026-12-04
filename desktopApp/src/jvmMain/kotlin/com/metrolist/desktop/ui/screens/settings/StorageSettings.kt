@@ -78,7 +78,7 @@ import com.metrolist.shared.generated.resources.smart_download_include_playlists
 import com.metrolist.shared.generated.resources.smart_download_include_playlists_description
 import com.metrolist.shared.generated.resources.smart_download_quota
 import com.metrolist.shared.generated.resources.smart_download_storage_limit
-import com.metrolist.shared.generated.resources.smart_download_storage_limit_description
+import com.metrolist.shared.generated.resources.smart_download_storage_limit_summary
 import com.metrolist.shared.generated.resources.smart_downloads
 import com.metrolist.shared.generated.resources.smart_downloads_description
 import com.metrolist.shared.generated.resources.smart_downloads_sync_now
@@ -169,7 +169,7 @@ fun StorageSettingsScreen(
     val formatFileSize = rememberFileSizeFormatter()
     val scope = rememberCoroutineScope()
     val context = LocalPlatformContext.current
-    val imageCache = remember { DesktopImageLoader.create(context).diskCache as ResizableImageDiskCache }
+    val imageCache = remember { DesktopImageLoader.create(context).diskCache as? ResizableImageDiskCache }
     val resolver: MusicVideoResolver = koinInject()
     var usage by remember { mutableStateOf<StorageUsage?>(null) }
     var maxSongMb by remember { mutableStateOf<Long?>(null) }
@@ -205,7 +205,7 @@ fun StorageSettingsScreen(
                             checkNotNull(knownDownloads)
                         },
                     songs = SongCacheManager.getCacheSizeBytes(),
-                    images = imageCache.size,
+                    images = imageCache?.size ?: 0L,
                     animatedArtwork = DesktopAnimatedArtworkCache.get().sizeBytes(),
                     capacity = directory.totalSpace,
                     directory = directory.absolutePath,
@@ -286,7 +286,7 @@ fun StorageSettingsScreen(
             val actual =
                 withContext(Dispatchers.IO) {
                     when (type) {
-                        CacheType.IMAGE -> imageCache.size
+                        CacheType.IMAGE -> imageCache?.size ?: 0L
                         CacheType.SONG -> SongCacheManager.getCacheSizeBytes()
                         CacheType.ANIMATED_ARTWORK -> DesktopAnimatedArtworkCache.get().sizeBytes()
                     }
@@ -301,7 +301,7 @@ fun StorageSettingsScreen(
                 withContext(Dispatchers.IO) {
                     when (type) {
                         CacheType.IMAGE -> {
-                            imageCache.resize(value * 1024 * 1024)
+                            imageCache?.resize(value * 1024 * 1024)
                             Settings.shared.maxImageCacheSize = value.toInt()
                         }
 
@@ -532,7 +532,7 @@ fun StorageSettingsScreen(
                     val limitOptions = listOf(1, 2, 3, 5, 10)
                     StorageSettingRow(
                         stringResource(Res.string.smart_download_storage_limit),
-                        "$smartDownloadStorageLimitGb GB - " + stringResource(Res.string.smart_download_storage_limit_description),
+                        stringResource(Res.string.smart_download_storage_limit_summary, smartDownloadStorageLimitGb),
                         isFirst = false,
                         isLast = false,
                         onClick = {

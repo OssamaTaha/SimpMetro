@@ -1,5 +1,6 @@
 package com.metrolist.shared.playback.ffmpeg
 
+import com.metrolist.shared.equalizer.AudioEffectsDsp
 import com.metrolist.shared.equalizer.AudioSpectrumMeter
 import com.metrolist.shared.equalizer.EqualizerConfiguration
 import com.metrolist.shared.equalizer.EqualizerProfile
@@ -95,6 +96,7 @@ class AudioRenderer internal constructor(
     private var closed = false
     private var tempoProcessor: AudioTempoProcessor? = null
     private val equalizer = ParametricEqualizer(sampleRate, channelCount)
+    private val effectsDsp = AudioEffectsDsp(sampleRate, channelCount)
     private val positionClock = AudioPositionClock(audioFormat.sampleRate)
     private val silenceSkipper = PcmSilenceSkipper(sampleRate, channelCount)
 
@@ -449,6 +451,7 @@ class AudioRenderer internal constructor(
             equalizerSamples[i] = ((data[2 * i].toInt() and 0xff) or (data[2 * i + 1].toInt() shl 8)).toShort()
         }
         equalizer.processPcm16(equalizerSamples, count, outputBoostDb)
+        effectsDsp.processPcm16(equalizerSamples, count)
         AudioSpectrumMeter.accept(equalizerSamples, count, channelCount, sampleRate, equalizer.gainReductionDb.toFloat())
         data.copyInto(equalizerOutput)
         for (i in 0 until count) {
@@ -556,6 +559,7 @@ class AudioRenderer internal constructor(
             tempoProcessor?.close()
             tempoProcessor = null
             equalizer.reset()
+            effectsDsp.reset()
             silenceSkipper.reset()
             if (line.isOpen) {
                 line.flush()

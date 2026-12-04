@@ -228,6 +228,8 @@ import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.navigation.blockInput
+import com.metrolist.shared.ui.player.styles.SoundCloudWaveformSeekbar
+import com.metrolist.shared.ui.player.styles.SpotifyLyricsPreviewCard
 import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.ui.utils.supportsNativeBlur
 import com.metrolist.shared.utils.Logger
@@ -482,6 +484,7 @@ fun PlayerScreen(
             isInPipMode = LocalIsInPipMode.current,
         )
     val uiState by viewModel.uiState.collectWhilePlayerActive(isPlayerContentVisible && isScreenVisible)
+    val scPosition by viewModel.currentPosition.collectWhilePlayerActive(isPlayerContentVisible && isScreenVisible)
     val windowSize = LocalWindowInfo.current.containerSize
     val isLandscape = windowSize.width > windowSize.height
     val isImmersive = Settings.shared.immersivePlayer
@@ -2136,17 +2139,41 @@ fun PlayerScreen(
                                 ) {
                                     Column {
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        PlayerProgressSlider(
-                                            viewModel = viewModel,
-                                            duration = duration,
-                                            isPlaying = isPlaying,
-                                            textBackgroundColor = textBackgroundColor,
-                                            canSeek = !isListenTogetherGuest,
-                                            isCasting = castState.isConnected,
-                                            songId = currentSong?.id,
-                                            progressColor = textBackgroundColor.takeIf { playerType == PlayerType.CLASSIC },
-                                            isLive = uiState.isLive || playbackResource?.isLive == true,
-                                        )
+                                        if (playerType == PlayerType.SOUNDCLOUD && !uiState.isLive && currentSong != null) {
+                                            SoundCloudWaveformSeekbar(
+                                                songId = currentSong.id,
+                                                positionMs = scPosition,
+                                                durationMs = duration,
+                                                isPlaying = isPlaying,
+                                                playedColor = Color(0xFFFF5500),
+                                                unplayedColor = textBackgroundColor.copy(alpha = 0.4f),
+                                                onSeek = { fraction ->
+                                                    if (!isListenTogetherGuest && duration > 0L) {
+                                                        viewModel.seekTo(fraction, duration, currentSong.id)
+                                                    }
+                                                },
+                                            )
+                                        } else {
+                                            PlayerProgressSlider(
+                                                viewModel = viewModel,
+                                                duration = duration,
+                                                isPlaying = isPlaying,
+                                                textBackgroundColor = textBackgroundColor,
+                                                canSeek = !isListenTogetherGuest,
+                                                isCasting = castState.isConnected,
+                                                songId = currentSong?.id,
+                                                progressColor = textBackgroundColor.takeIf { playerType == PlayerType.CLASSIC },
+                                                isLive = uiState.isLive || playbackResource?.isLive == true,
+                                            )
+                                        }
+                                        if (playerType == PlayerType.SPOTIFY && !uiState.isLyricsVisible && !isTv) {
+                                            Spacer(modifier = Modifier.height(14.dp))
+                                            SpotifyLyricsPreviewCard(
+                                                currentLyricLine = uiState.lyrics.firstOrNull { it.text.isNotBlank() }?.text,
+                                                accentColor = Color(0xFF1DB954),
+                                                onOpenLyrics = { viewModel.setLyricsVisible(true) },
+                                            )
+                                        }
                                     }
                                 }
 
@@ -2250,7 +2277,8 @@ fun PlayerScreen(
                                                 PlayerType.APPLE_MUSIC,
                                                 PlayerType.SOUNDCLOUD,
                                                 PlayerType.SPOTIFY,
-                                                PlayerType.M3_EXPRESSIVE -> {
+                                                PlayerType.M3_EXPRESSIVE,
+                                                -> {
                                                     PlayerPrimaryControls(
                                                         isPlaying = isPlaying,
                                                         isLoading = isPlaybackLoading && contentActive,

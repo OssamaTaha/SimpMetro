@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.shared.api.lyrics.AiProviderPresets
 import com.metrolist.shared.backup.AutoBackupFrequency
+import com.metrolist.shared.constants.ActOfflineOnCellularKey
 import com.metrolist.shared.constants.ActiveLyricsTextPositionKey
 import com.metrolist.shared.constants.AiSlopBlocklistCacheKey
 import com.metrolist.shared.constants.AiSlopBlocklistUpdatedAtKey
@@ -41,11 +42,15 @@ import com.metrolist.shared.constants.AudioTrackPlaybackParamsKey
 import com.metrolist.shared.constants.AutoBackupEnabledKey
 import com.metrolist.shared.constants.AutoBackupFrequencyKey
 import com.metrolist.shared.constants.AutoBackupLastSuccessEpochKey
+import com.metrolist.shared.constants.AutoDataSaverOnCellularKey
 import com.metrolist.shared.constants.AutoPureBlackKey
+import com.metrolist.shared.constants.AutoSyncPairedDevicesKey
+import com.metrolist.shared.constants.BackupDownloadedKey
 import com.metrolist.shared.constants.BlockAiSlopArtistsKey
 import com.metrolist.shared.constants.BlockedArtistsUndoHintShownKey
 import com.metrolist.shared.constants.BlockedSongsUndoHintShownKey
 import com.metrolist.shared.constants.BlockedUsersUndoHintShownKey
+import com.metrolist.shared.constants.CacheWifiOnlyKey
 import com.metrolist.shared.constants.CachedCollectionSortDirectionKey
 import com.metrolist.shared.constants.CachedCollectionSortKey
 import com.metrolist.shared.constants.CachedSongsCustomOrderKey
@@ -55,8 +60,17 @@ import com.metrolist.shared.constants.CanvasEnabledSourcesKey
 import com.metrolist.shared.constants.CastEnabledKey
 import com.metrolist.shared.constants.ClassicRecommendationsKey
 import com.metrolist.shared.constants.CollectionCoversKey
+import com.metrolist.shared.constants.CombineLocalAndYoutubeLikedKey
+import com.metrolist.shared.constants.CrossfadeDjModeKey
+import com.metrolist.shared.constants.CrossfadeSkipAlbumKey
+import com.metrolist.shared.constants.CustomThemeColorHexKey
+import com.metrolist.shared.constants.DataSaverEnabledKey
 import com.metrolist.shared.constants.DatabaseLikesRecoveryVersionKey
 import com.metrolist.shared.constants.DefaultOpenTabKey
+import com.metrolist.shared.constants.DelayEffectEnabledKey
+import com.metrolist.shared.constants.DelayFeedbackKey
+import com.metrolist.shared.constants.DelayMixKey
+import com.metrolist.shared.constants.DelayTimeMsKey
 import com.metrolist.shared.constants.DeletedPlaylistIdsJsonKey
 import com.metrolist.shared.constants.DensityScaleKey
 import com.metrolist.shared.constants.DesktopRenderBackendKey
@@ -73,8 +87,12 @@ import com.metrolist.shared.constants.DiscordPendingAuthSessionKey
 import com.metrolist.shared.constants.DownloadQueueJsonKey
 import com.metrolist.shared.constants.DownloadedCollectionSortDirectionKey
 import com.metrolist.shared.constants.DownloadedCollectionSortKey
+import com.metrolist.shared.constants.EightDAudioDirectionKey
+import com.metrolist.shared.constants.EightDAudioEnabledKey
+import com.metrolist.shared.constants.EightDAudioPeriodSecondsKey
 import com.metrolist.shared.constants.EnableHapticFeedbackKey
 import com.metrolist.shared.constants.EnableLandscapeScalingKey
+import com.metrolist.shared.constants.EnableLiquidGlassKey
 import com.metrolist.shared.constants.EqualizerActiveProfileIdKey
 import com.metrolist.shared.constants.EqualizerCurrentProfileJsonKey
 import com.metrolist.shared.constants.EqualizerEnabledKey
@@ -104,6 +122,7 @@ import com.metrolist.shared.constants.IosCustomFontRevisionKey
 import com.metrolist.shared.constants.IosOnboardingCompleteKey
 import com.metrolist.shared.constants.KeepDownloadedPlaylistsJsonKey
 import com.metrolist.shared.constants.KeepPausedOnSongChangeKey
+import com.metrolist.shared.constants.KeepYoutubePlaylistOfflineKey
 import com.metrolist.shared.constants.KnownUploadIdsJsonKey
 import com.metrolist.shared.constants.LastFmArtistCacheJsonKey
 import com.metrolist.shared.constants.LastFmPhotoCacheJsonKey
@@ -138,6 +157,8 @@ import com.metrolist.shared.constants.MinimumSongDurationSecondsKey
 import com.metrolist.shared.constants.MusicVideoCacheJsonKey
 import com.metrolist.shared.constants.MusicVideoPlaybackEnabledKey
 import com.metrolist.shared.constants.MusicVideoQualityKey
+import com.metrolist.shared.constants.OfflineModeKey
+import com.metrolist.shared.constants.PairedSyncPeersJsonKey
 import com.metrolist.shared.constants.PauseOnMuteKey
 import com.metrolist.shared.constants.PendingContinuePlaybackKey
 import com.metrolist.shared.constants.PendingRemoteLibraryRemovalKeysJsonKey
@@ -156,10 +177,17 @@ import com.metrolist.shared.constants.PlaylistEditLockKey
 import com.metrolist.shared.constants.PlaylistPickerSortDirectionKey
 import com.metrolist.shared.constants.PlaylistPickerSortKey
 import com.metrolist.shared.constants.PlaylistSongSortingsKey
+import com.metrolist.shared.constants.PreCacheNextSongKey
 import com.metrolist.shared.constants.PreferWordSyncedLyricsKey
 import com.metrolist.shared.constants.PromptContinuePlaybackKey
 import com.metrolist.shared.constants.QueuedYouTubeHistoryJsonKey
+import com.metrolist.shared.constants.RadioAudioOnlyKey
 import com.metrolist.shared.constants.RecentPlayedSearchSongsJsonKey
+import com.metrolist.shared.constants.ReverbDampingKey
+import com.metrolist.shared.constants.ReverbEnabledKey
+import com.metrolist.shared.constants.ReverbMixKey
+import com.metrolist.shared.constants.ReverbPredelayMsKey
+import com.metrolist.shared.constants.ReverbRt60Key
 import com.metrolist.shared.constants.SeekDurationSecondsKey
 import com.metrolist.shared.constants.SentryEnabledKey
 import com.metrolist.shared.constants.ShowBottomNavHomeKey
@@ -184,8 +212,16 @@ import com.metrolist.shared.constants.SleepTimerDefaultFinishCurrentSongKey
 import com.metrolist.shared.constants.SleepTimerDefaultMinutesKey
 import com.metrolist.shared.constants.SliderTrackThicknessDpKey
 import com.metrolist.shared.constants.SlimNavBarKey
+import com.metrolist.shared.constants.SmartDownloadChargingOnlyKey
+import com.metrolist.shared.constants.SmartDownloadEnabledKey
+import com.metrolist.shared.constants.SmartDownloadIncludePlaylistsKey
+import com.metrolist.shared.constants.SmartDownloadQuotaKey
+import com.metrolist.shared.constants.SmartDownloadStorageLimitGbKey
+import com.metrolist.shared.constants.SmartDownloadWifiOnlyKey
+import com.metrolist.shared.constants.SmartDownloadedSongIdsKey
 import com.metrolist.shared.constants.SpeedDialArtworkRefreshTimesKey
 import com.metrolist.shared.constants.SpeedDialSurprisePinnedKey
+import com.metrolist.shared.constants.SponsorBlockCategoriesKey
 import com.metrolist.shared.constants.SponsorBlockEnabledKey
 import com.metrolist.shared.constants.SupportPromptDismissedKey
 import com.metrolist.shared.constants.SupportPromptLaunchThresholdKey
@@ -350,23 +386,23 @@ class Settings(
     var enableHapticFeedback by preference(EnableHapticFeedbackKey, true)
 
     // Smart Downloads (Automated taste-based offline cache)
-    var smartDownloadEnabled by preference("smart_download_enabled", false)
-    var smartDownloadQuota by preference("smart_download_quota", 100)
-    var smartDownloadStorageLimitGb by preference("smart_download_storage_limit_gb", 2)
-    var smartDownloadIncludePlaylists by preference("smart_download_include_playlists", false)
-    var smartDownloadWifiOnly by preference("smart_download_wifi_only", true)
-    var smartDownloadChargingOnly by preference("smart_download_charging_only", false)
-    var smartDownloadedSongIds by preference("smart_downloaded_song_ids", "")
+    var smartDownloadEnabled by preference(SmartDownloadEnabledKey, false)
+    var smartDownloadQuota by preference(SmartDownloadQuotaKey, 100)
+    var smartDownloadStorageLimitGb by preference(SmartDownloadStorageLimitGbKey, 2)
+    var smartDownloadIncludePlaylists by preference(SmartDownloadIncludePlaylistsKey, false)
+    var smartDownloadWifiOnly by preference(SmartDownloadWifiOnlyKey, true)
+    var smartDownloadChargingOnly by preference(SmartDownloadChargingOnlyKey, false)
+    var smartDownloadedSongIds by preference(SmartDownloadedSongIdsKey, "")
 
     // Offline & Data Saver
-    var offlineMode by preference("offline_mode", false)
-    var dataSaverEnabled by preference("data_saver_enabled", false)
-    var autoDataSaverOnCellular by preference("auto_data_saver_on_cellular", true)
-    var actOfflineOnCellular by preference("act_offline_on_cellular", false)
+    var offlineMode by preference(OfflineModeKey, false)
+    var dataSaverEnabled by preference(DataSaverEnabledKey, false)
+    var autoDataSaverOnCellular by preference(AutoDataSaverOnCellularKey, true)
+    var actOfflineOnCellular by preference(ActOfflineOnCellularKey, false)
 
     // Cross-Device Continuous Sync
-    var pairedSyncPeersJson by preference("paired_sync_peers_json", "[]")
-    var autoSyncPairedDevices by preference("auto_sync_paired_devices", true)
+    var pairedSyncPeersJson by preference(PairedSyncPeersJsonKey, "[]")
+    var autoSyncPairedDevices by preference(AutoSyncPairedDevicesKey, true)
 
     var appLayout by preference(AppLayout.EXPRESS)
     var showMiniplayer by preference(false)
@@ -477,34 +513,34 @@ class Settings(
     var crossfadeEnabled by preference(false)
     var crossfadeDuration by preference(10f)
     var crossfadeGapless by preference(true)
-    var crossfadeDjMode by preference("crossfade_dj_mode", false)
-    var crossfadeSkipAlbum by preference("crossfade_skip_album", true)
+    var crossfadeDjMode by preference(CrossfadeDjModeKey, false)
+    var crossfadeSkipAlbum by preference(CrossfadeSkipAlbumKey, true)
     var sponsorBlockEnabled by preference(SponsorBlockEnabledKey, false)
     var sponsorBlockCategories by preference(
-        "sponsorBlockCategories",
+        SponsorBlockCategoriesKey,
         "sponsor,selfpromo,interaction,intro,outro,music_offtopic",
     )
     // Audio Effects (8D Audio, Delay/Echo, Reverb)
-    var eightDAudioEnabled by preference("eight_d_audio_enabled", false)
-    var eightDAudioPeriodSeconds by preference("eight_d_audio_period_sec", 8f)
-    var eightDAudioDirection by preference("eight_d_audio_direction", "LEFT_TO_RIGHT")
-    var delayEffectEnabled by preference("delay_effect_enabled", false)
-    var delayTimeMs by preference("delay_time_ms", 380)
-    var delayFeedback by preference("delay_feedback", 0.36f)
-    var delayMix by preference("delay_mix", 0.28f)
-    var reverbEnabled by preference("reverb_enabled", false)
-    var reverbRt60 by preference("reverb_rt60", 1.8f)
-    var reverbPredelayMs by preference("reverb_predelay_ms", 28f)
-    var reverbDamping by preference("reverb_damping", 0.35f)
-    var reverbMix by preference("reverb_mix", 0.32f)
+    var eightDAudioEnabled by preference(EightDAudioEnabledKey, false)
+    var eightDAudioPeriodSeconds by preference(EightDAudioPeriodSecondsKey, 8f)
+    var eightDAudioDirection by preference(EightDAudioDirectionKey, "LEFT_TO_RIGHT")
+    var delayEffectEnabled by preference(DelayEffectEnabledKey, false)
+    var delayTimeMs by preference(DelayTimeMsKey, 380)
+    var delayFeedback by preference(DelayFeedbackKey, 0.36f)
+    var delayMix by preference(DelayMixKey, 0.28f)
+    var reverbEnabled by preference(ReverbEnabledKey, false)
+    var reverbRt60 by preference(ReverbRt60Key, 1.8f)
+    var reverbPredelayMs by preference(ReverbPredelayMsKey, 28f)
+    var reverbDamping by preference(ReverbDampingKey, 0.35f)
+    var reverbMix by preference(ReverbMixKey, 0.32f)
     // Liquid Glass & Custom Hex Theme
-    var enableLiquidGlass by preference("enable_liquid_glass", true)
-    var customThemeColorHex by preference("custom_theme_color_hex", "")
+    var enableLiquidGlass by preference(EnableLiquidGlassKey, true)
+    var customThemeColorHex by preference(CustomThemeColorHexKey, "")
     // Content & Library Parity
-    var radioAudioOnly by preference("radio_audio_only", false)
-    var combineLocalAndYoutubeLiked by preference("combine_local_and_youtube_liked", false)
-    var keepYoutubePlaylistOffline by preference("keep_youtube_playlist_offline", false)
-    var backupDownloaded by preference("backup_downloaded", false)
+    var radioAudioOnly by preference(RadioAudioOnlyKey, false)
+    var combineLocalAndYoutubeLiked by preference(CombineLocalAndYoutubeLikedKey, false)
+    var keepYoutubePlaylistOffline by preference(KeepYoutubePlaylistOfflineKey, false)
+    var backupDownloaded by preference(BackupDownloadedKey, false)
     var skipSilence by preference(false)
     var skipSilenceInstant by preference(false)
     var keepPausedOnSongChange by preference(KeepPausedOnSongChangeKey, false)
@@ -640,8 +676,8 @@ class Settings(
     var showCachedPlaylist by preference(true)
 
     var songCacheEnabled by preference(true)
-    var preCacheNextSong by preference("pre_cache_next_song", true)
-    var cacheWifiOnly by preference("cache_wifi_only", false)
+    var preCacheNextSong by preference(PreCacheNextSongKey, true)
+    var cacheWifiOnly by preference(CacheWifiOnlyKey, false)
     var maxSongCacheSize by preference(1024)
     var maxImageCacheSize by preference(512)
     var audioCacheLocation by preference("INTERNAL")
@@ -1228,6 +1264,13 @@ class Settings(
         }
         if (backup.entries.any { it.key == "pureBlack" && it.value == "true" }) {
             entries["themeMode"] = PortableSetting("themeMode", SettingType.INT, ThemeMode.PURE_BLACK.ordinal.toString())
+        }
+        entries.replaceAll { key, entry ->
+            if (entry.type == SettingType.STRING && settingTypes[key] == SettingType.BOOLEAN) {
+                entry.value.toBooleanStrictOrNull()?.let { entry.copy(type = SettingType.BOOLEAN, value = it.toString()) } ?: entry
+            } else {
+                entry
+            }
         }
         settings.applyBatch(entries.values.toList(), removedKeys)
         flush()

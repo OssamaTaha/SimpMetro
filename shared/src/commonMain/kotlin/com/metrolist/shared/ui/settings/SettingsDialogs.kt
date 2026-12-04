@@ -75,8 +75,9 @@ internal fun SettingsSliderDialog(
     onDismiss: () -> Unit,
     onSettingValueChanged: () -> Unit,
 ) {
-    val initial = item.sliderValue ?: return
     val range = item.sliderRange ?: return
+    val initial = (item.sliderValue ?: return).coerceIn(range)
+    val safeSteps = item.sliderSteps.coerceAtLeast(0)
     var value by remember(item.id, initial) { mutableStateOf(initial) }
     SettingsDialogSurface(onDismiss) {
         Column(
@@ -89,7 +90,7 @@ internal fun SettingsSliderDialog(
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
-            val sliderState = rememberSliderState(value = value, steps = item.sliderSteps, trackRange = range)
+            val sliderState = rememberSliderState(value = value, steps = safeSteps, trackRange = range)
             sliderState.value = value
             item.sliderPreview?.invoke(value)
             Slider(

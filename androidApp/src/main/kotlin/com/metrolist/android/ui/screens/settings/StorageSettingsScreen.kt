@@ -55,13 +55,20 @@ import com.metrolist.android.R
 import com.metrolist.android.playback.AudioCacheManager
 import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.android.playback.smartdownload.SmartDownloadWorker
+import com.metrolist.android.ui.download.rememberDownloadPermissionGate
 import com.metrolist.android.ui.player.CanvasCache
 import com.metrolist.shared.api.artwork.AnimatedArtworkService
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.animated_artwork_cache
+import com.metrolist.shared.generated.resources.auto_cache_liked_songs
+import com.metrolist.shared.generated.resources.auto_cache_liked_songs_description
+import com.metrolist.shared.generated.resources.auto_cache_played_songs
+import com.metrolist.shared.generated.resources.auto_cache_played_songs_description
 import com.metrolist.shared.generated.resources.cache_size_warning_message
 import com.metrolist.shared.generated.resources.cache_size_warning_title
+import com.metrolist.shared.generated.resources.cache_wifi_only
+import com.metrolist.shared.generated.resources.cache_wifi_only_description
 import com.metrolist.shared.generated.resources.calculating
 import com.metrolist.shared.generated.resources.change_folder
 import com.metrolist.shared.generated.resources.clear_all_downloads
@@ -96,12 +103,17 @@ import com.metrolist.shared.generated.resources.music_video_quality_desc
 import com.metrolist.shared.generated.resources.music_video_quality_resolution
 import com.metrolist.shared.generated.resources.n_song
 import com.metrolist.shared.generated.resources.ok
+import com.metrolist.shared.generated.resources.pre_cache_next_song
+import com.metrolist.shared.generated.resources.pre_cache_next_song_description
 import com.metrolist.shared.generated.resources.retry
 import com.metrolist.shared.generated.resources.select_download_directory
 import com.metrolist.shared.generated.resources.settings_download_folder_summary
 import com.metrolist.shared.generated.resources.smart_download_include_playlists
 import com.metrolist.shared.generated.resources.smart_download_include_playlists_description
 import com.metrolist.shared.generated.resources.smart_download_quota
+import com.metrolist.shared.generated.resources.smart_download_quota_unlimited
+import com.metrolist.shared.generated.resources.smart_download_storage_limit
+import com.metrolist.shared.generated.resources.smart_download_storage_limit_summary
 import com.metrolist.shared.generated.resources.smart_download_wifi_only
 import com.metrolist.shared.generated.resources.smart_download_wifi_only_description
 import com.metrolist.shared.generated.resources.smart_downloads
@@ -116,6 +128,7 @@ import com.metrolist.shared.generated.resources.song_cache_location_internal_des
 import com.metrolist.shared.generated.resources.song_cache_location_shared_media
 import com.metrolist.shared.generated.resources.song_cache_location_shared_media_desc
 import com.metrolist.shared.generated.resources.storage
+import com.metrolist.shared.generated.resources.storage_limit_gb
 import com.metrolist.shared.generated.resources.unlimited
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.settings.Settings
@@ -158,6 +171,7 @@ fun StorageSettingsScreen(
 ) {
     val formatFileSize = rememberFileSizeFormatter()
     val context = LocalContext.current
+    val requireDownloadNotifications = rememberDownloadPermissionGate()
     var showCacheDirectory by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val audioCacheManager: AudioCacheManager = koinInject()
@@ -799,13 +813,21 @@ fun StorageSettingsScreen(
             }
 
             SettingsSubScreenGroup(
-                title = "Smart Downloads",
+                title = stringResource(Res.string.smart_downloads),
             ) {
                 var smartDownloadEnabled by remember { mutableStateOf(Settings.shared.smartDownloadEnabled) }
                 var smartDownloadQuota by remember { mutableIntStateOf(Settings.shared.smartDownloadQuota) }
                 var smartDownloadStorageLimitGb by remember { mutableIntStateOf(Settings.shared.smartDownloadStorageLimitGb) }
                 var smartDownloadIncludePlaylists by remember { mutableStateOf(Settings.shared.smartDownloadIncludePlaylists) }
                 var smartDownloadWifiOnly by remember { mutableStateOf(Settings.shared.smartDownloadWifiOnly) }
+                val storageLimitOptions =
+                    remember(smartDownloadStorageLimitGb) {
+                        (listOf(1, 2, 3, 5, 10) + smartDownloadStorageLimitGb).filter { it > 0 }.distinct().sorted()
+                    }
+                val quotaOptions =
+                    remember(smartDownloadQuota) {
+                        (listOf(0, 50, 100, 250, 500, 1000) + smartDownloadQuota).filter { it >= 0 }.distinct().sorted()
+                    }
 
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -838,11 +860,15 @@ fun StorageSettingsScreen(
                         SettingsSubScreenItemRow(
                             item =
                                 listChooserSettingsItem(
-                                    title = "Storage Space Limit",
-                                    description = "Stops downloading if offline songs reach this storage threshold ($smartDownloadStorageLimitGb GB)",
-                                    options = listOf(1, 2, 3, 5, 10),
+                                    title = stringResource(Res.string.smart_download_storage_limit),
+                                    description =
+                                        stringResource(
+                                            Res.string.smart_download_storage_limit_summary,
+                                            smartDownloadStorageLimitGb,
+                                        ),
+                                    options = storageLimitOptions,
                                     selectedOption = smartDownloadStorageLimitGb,
-                                    optionToString = { gb -> "$gb GB" },
+                                    optionToString = { gb -> stringResource(Res.string.storage_limit_gb, gb) },
                                     onOptionSelected = { limitGb ->
                                         Settings.shared.smartDownloadStorageLimitGb = limitGb
                                         smartDownloadStorageLimitGb = limitGb
@@ -866,10 +892,21 @@ fun StorageSettingsScreen(
                             item =
                                 listChooserSettingsItem(
                                     title = stringResource(Res.string.smart_download_quota),
-                                    description = if (smartDownloadQuota <= 0) "Unlimited (by storage cap)" else pluralStringResource(Res.plurals.n_song, smartDownloadQuota, smartDownloadQuota),
-                                    options = listOf(0, 50, 100, 250, 500, 1000),
+                                    description =
+                                        if (smartDownloadQuota <= 0) {
+                                            stringResource(Res.string.smart_download_quota_unlimited)
+                                        } else {
+                                            pluralStringResource(Res.plurals.n_song, smartDownloadQuota, smartDownloadQuota)
+                                        },
+                                    options = quotaOptions,
                                     selectedOption = smartDownloadQuota,
-                                    optionToString = { count -> if (count <= 0) "Unlimited" else pluralStringResource(Res.plurals.n_song, count, count) },
+                                    optionToString = { count ->
+                                        if (count <= 0) {
+                                            stringResource(Res.string.unlimited)
+                                        } else {
+                                            pluralStringResource(Res.plurals.n_song, count, count)
+                                        }
+                                    },
                                     onOptionSelected = { quota ->
                                         Settings.shared.smartDownloadQuota = quota
                                         smartDownloadQuota = quota
@@ -982,8 +1019,8 @@ fun StorageSettingsScreen(
                     SettingsSubScreenItemRow(
                         item =
                             switchSettingsItem(
-                                title = "Auto-cache played songs",
-                                description = "Cache tracks while streaming for instant offline replay",
+                                title = stringResource(Res.string.auto_cache_played_songs),
+                                description = stringResource(Res.string.auto_cache_played_songs_description),
                                 checked = songCacheEnabled,
                                 onCheckedChange = { checked ->
                                     Settings.shared.songCacheEnabled = checked
@@ -997,8 +1034,8 @@ fun StorageSettingsScreen(
                     SettingsSubScreenItemRow(
                         item =
                             switchSettingsItem(
-                                title = "Pre-cache next song",
-                                description = "Pre-buffer upcoming track in background for gapless playback",
+                                title = stringResource(Res.string.pre_cache_next_song),
+                                description = stringResource(Res.string.pre_cache_next_song_description),
                                 checked = preCacheNextSong,
                                 onCheckedChange = { checked ->
                                     Settings.shared.preCacheNextSong = checked
@@ -1012,12 +1049,19 @@ fun StorageSettingsScreen(
                     SettingsSubScreenItemRow(
                         item =
                             switchSettingsItem(
-                                title = "Auto-cache liked songs",
-                                description = "Automatically cache tracks when you add them to favorites",
+                                title = stringResource(Res.string.auto_cache_liked_songs),
+                                description = stringResource(Res.string.auto_cache_liked_songs_description),
                                 checked = autoDownloadOnLike,
                                 onCheckedChange = { checked ->
-                                    Settings.shared.autoDownloadOnLike = checked
-                                    autoDownloadOnLike = checked
+                                    if (checked) {
+                                        requireDownloadNotifications {
+                                            Settings.shared.autoDownloadOnLike = true
+                                            autoDownloadOnLike = true
+                                        }
+                                    } else {
+                                        Settings.shared.autoDownloadOnLike = false
+                                        autoDownloadOnLike = false
+                                    }
                                 },
                             ),
                         isFirst = false,
@@ -1027,8 +1071,8 @@ fun StorageSettingsScreen(
                     SettingsSubScreenItemRow(
                         item =
                             switchSettingsItem(
-                                title = "Cache on Wi-Fi only",
-                                description = "Prevent caching audio streams over cellular mobile data",
+                                title = stringResource(Res.string.cache_wifi_only),
+                                description = stringResource(Res.string.cache_wifi_only_description),
                                 checked = cacheWifiOnly,
                                 onCheckedChange = { checked ->
                                     Settings.shared.cacheWifiOnly = checked
@@ -1048,9 +1092,12 @@ fun StorageSettingsScreen(
                                 -1 -> "$songCacheSizeText/${stringResource(Res.string.unlimited)}"
                                 else -> "$songCacheSizeText/${formatFileSize(maxSongCacheSize * 1024 * 1024L)}"
                             },
-                        value = songCacheLimitIndex(maxSongCacheSize).toFloat(),
+                        value =
+                            songCacheLimitIndex(maxSongCacheSize)
+                                .toFloat()
+                                .coerceIn(0f, (songCacheValues.size - 1).coerceAtLeast(0).toFloat()),
                         onValueChangeFinished = {
-                            val newValue = songCacheValues[it.roundToInt()]
+                            val newValue = songCacheValues[it.roundToInt().coerceIn(0, songCacheValues.lastIndex)]
                             requestCacheLimit(
                                 newValue = newValue,
                                 cacheType = songCacheTypeString,
@@ -1163,7 +1210,7 @@ fun StorageSettingsScreen(
                                     updateSize = { it -> imageCacheSize = it },
                                     applyLimit = {
                                         withContext(Dispatchers.IO) {
-                                            (imageDiskCache as ResizableImageDiskCache).resize(newValue * 1024L * 1024L)
+                                            (imageDiskCache as? ResizableImageDiskCache)?.resize(newValue * 1024L * 1024L)
                                             Settings.shared.maxImageCacheSize = newValue
                                         }
                                         maxImageCacheSize = newValue

@@ -7,14 +7,15 @@ import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.AlbumEntity
 import com.metrolist.shared.db.entities.ArtistEntity
 import com.metrolist.shared.db.entities.Event
+import com.metrolist.shared.db.entities.HistorySnapshot
 import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.db.entities.PlaylistSongMap
 import com.metrolist.shared.db.upsertHistorySong
 import com.metrolist.shared.db.withDatabaseTransaction
+import com.metrolist.shared.deviceconnect.createDeviceConnectHttpClient
 import com.metrolist.shared.model.AlbumTiny
 import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
-import com.metrolist.shared.network.createHttpClient
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import io.ktor.client.request.post
@@ -46,7 +47,7 @@ object CrossDeviceSyncEngine {
     private const val CHANGE_DEBOUNCE_MS = 15_000L
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val httpClient by lazy { createHttpClient() }
+    private val httpClient by lazy { createDeviceConnectHttpClient() }
 
     private val _lastSyncResult = MutableStateFlow<CrossDeviceSyncResult?>(null)
     val lastSyncResult = _lastSyncResult.asStateFlow()
@@ -61,6 +62,7 @@ object CrossDeviceSyncEngine {
     val pairedPeers = _pairedPeers.asStateFlow()
 
     var onNewDownloadsRequested: ((List<String>) -> Unit)? = null
+    var onHistorySynced: (() -> Unit)? = null
     var localDatabaseProvider: (() -> MusicDatabase)? = null
     var localDownloadsProvider: (suspend () -> List<String>)? = null
     var localEndpointsProvider: (() -> List<String>)? = null
@@ -167,6 +169,25 @@ object CrossDeviceSyncEngine {
         return "http://$host:$port"
     }
 
+    private fun candidateEndpoints(peerEndpoint: String): List<String> {
+        val primary = normalizeEndpoint(peerEndpoint)
+        if (primary.isBlank()) return emptyList()
+        val authority = primary.removePrefix("http://")
+        val host =
+            if (authority.startsWith("[")) {
+                authority.substringBefore("]:", authority) + if (authority.contains("]:")) "]" else ""
+            } else {
+                authority.substringBeforeLast(':', authority)
+            }
+        val port = authority.substringAfterLast(':', "").toIntOrNull() ?: 8765
+        return buildList {
+            add(primary)
+            if (port != 8765 && host.isNotBlank()) {
+                add("http://$host:8765")
+            }
+        }.distinct()
+    }
+
     suspend fun exportPayload(
         database: MusicDatabase,
         deviceId: String,
@@ -197,8 +218,10 @@ object CrossDeviceSyncEngine {
                     )
                 }
 
+            val rawEvents = dao.events().first().take(1500)
+            val historySongIds = rawEvents.map { it.song.id }
             val songsMap = (librarySongs + likedSongs).distinctBy { it.id }.associateBy { it.id }.toMutableMap()
-            val extraIds = (downloadedIds + allPlaylistSongIds).filterNot { it in songsMap }.distinct()
+            val extraIds = (downloadedIds + allPlaylistSongIds + historySongIds).filterNot { it in songsMap }.distinct()
             extraIds.forEach { id ->
                 dao.getSongById(id)?.let { songsMap[id] = it }
             }
@@ -222,7 +245,7 @@ object CrossDeviceSyncEngine {
                 }
 
             val eventsList =
-                dao.events().first().take(1500).map { e ->
+                rawEvents.map { e ->
                     SyncHistoryEntry(
                         songId = e.song.id,
                         title = e.song.title,
@@ -361,31 +384,60 @@ object CrossDeviceSyncEngine {
                     }
                 }
 
+                val existingHistoryBuckets =
+                    dao
+                        .events()
+                        .first()
+                        .mapTo(HashSet()) { it.song.id to (toEpochMillis(it.event.timestamp) / 2000L) }
+
                 payload.history.forEach { h ->
-                    val existing = dao.getSongById(h.songId)
-                    if (existing == null) {
-                        dao.upsertHistorySong(
-                            SongItem(
-                                id = h.songId,
-                                title = h.title,
-                                thumbnail = h.thumbnailUrl,
-                                artists =
-                                    h.artistsText
-                                        .split(", ")
-                                        .filter { it.isNotBlank() }
-                                        .map { ArtistTiny(id = null, name = it) },
-                                album = h.albumText?.let { AlbumTiny(id = null, name = it) },
-                            ),
-                        )
+                    val bucket = h.songId to (h.playedAt / 2000L)
+                    if (bucket !in existingHistoryBuckets) {
+                        val existing = dao.getSongById(h.songId)
+                        if (existing == null) {
+                            dao.upsertHistorySong(
+                                SongItem(
+                                    id = h.songId,
+                                    title = h.title,
+                                    thumbnail = h.thumbnailUrl,
+                                    artists =
+                                        h.artistsText
+                                            .split(", ")
+                                            .filter { it.isNotBlank() }
+                                            .map { ArtistTiny(id = null, name = it) },
+                                    album = h.albumText?.let { AlbumTiny(id = null, name = it) },
+                                ),
+                            )
+                        }
+                        val event =
+                            Event(
+                                songId = h.songId,
+                                timestamp = toLocalDateTime(h.playedAt),
+                                playTime = h.playTimeMs.coerceAtLeast(0),
+                                playTimeKnown = h.playTimeMs > 0,
+                                source = "LOCAL",
+                            )
+                        val eventId = dao.insert(event)
+                        if (eventId > 0) {
+                            val artistsList = h.artistsText.split(", ").map { it.trim() }.filter { it.isNotBlank() }
+                            val songDuration = dao.getSongById(h.songId)?.song?.duration?.toLong()
+                            dao.insert(
+                                HistorySnapshot(
+                                    eventId = eventId,
+                                    title = h.title,
+                                    artists = h.artistsText,
+                                    album = h.albumText,
+                                    duration = songDuration,
+                                    thumbnailUrl = h.thumbnailUrl,
+                                    remoteFeedbackToken = null,
+                                    artistNamesJson = json.encodeToString(artistsList),
+                                    albumId = null,
+                                ),
+                            )
+                            existingHistoryBuckets.add(bucket)
+                            historyCount++
+                        }
                     }
-                    val event =
-                        Event(
-                            songId = h.songId,
-                            timestamp = toLocalDateTime(h.playedAt),
-                            playTime = h.playTimeMs.coerceAtLeast(0),
-                        )
-                    val eventId = dao.insert(event)
-                    if (eventId > 0) historyCount++
                 }
 
                 payload.playlists.forEach { p ->
@@ -460,6 +512,9 @@ object CrossDeviceSyncEngine {
             if (payload.downloadedSongIds.isNotEmpty()) {
                 onDownloadsDiscovered(payload.downloadedSongIds)
             }
+            if (historyCount > 0 || songsCount > 0) {
+                onHistorySynced?.invoke()
+            }
 
             val auth = payload.authSession
             if (auth != null && auth.cookie.isNotBlank() && Settings.shared.innerTubeCookie.isBlank()) {
@@ -509,8 +564,12 @@ object CrossDeviceSyncEngine {
                         stage = "Preparing library, history, and settings…",
                         fraction = 0.15f,
                     )
-                val url = "$normalized/sync/v1"
+                val candidates = candidateEndpoints(peerEndpoint)
+                if (candidates.isEmpty()) {
+                    throw IllegalArgumentException("Enter a valid device IP address or scan QR code.")
+                }
                 val localPayload = exportPayload(database, deviceId, deviceName, downloadedIds)
+                val bodyJson = json.encodeToString(localPayload)
 
                 _syncProgress.value =
                     SyncProgress(
@@ -519,13 +578,37 @@ object CrossDeviceSyncEngine {
                         stage = "Syncing with $displayTarget…",
                         fraction = 0.45f,
                     )
-                val response =
-                    httpClient.post(url) {
-                        contentType(ContentType.Application.Json)
-                        setBody(json.encodeToString(localPayload))
+                var connectedEndpoint: String? = null
+                var responseText: String? = null
+                var lastFailure: Throwable? = null
+                for (baseUrl in candidates) {
+                    val result =
+                        runCatching {
+                            val response =
+                                httpClient.post("$baseUrl/sync/v1") {
+                                    contentType(ContentType.Application.Json)
+                                    setBody(bodyJson)
+                                }
+                            if (response.status.value !in 200..299) {
+                                error("HTTP ${response.status.value}")
+                            }
+                            response.bodyAsText()
+                        }
+                    if (result.isSuccess) {
+                        connectedEndpoint = baseUrl
+                        responseText = result.getOrThrow()
+                        break
+                    } else {
+                        lastFailure = result.exceptionOrNull()
                     }
-                val responseText = response.bodyAsText()
-                val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(responseText)
+                }
+                val finalResponseText =
+                    responseText
+                        ?: throw IllegalStateException(
+                            "Could not reach $displayTarget. Make sure both devices are on the same Wi-Fi or Tailscale and the app is open.",
+                            lastFailure,
+                        )
+                val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(finalResponseText)
 
                 _syncProgress.value =
                     SyncProgress(
@@ -539,7 +622,7 @@ object CrossDeviceSyncEngine {
                 rememberPairedPeer(
                     deviceId = peerPayload.deviceId,
                     deviceName = peerPayload.deviceName,
-                    endpoint = normalized,
+                    endpoint = connectedEndpoint ?: normalized,
                 )
 
                 _syncProgress.value =

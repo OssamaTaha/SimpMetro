@@ -170,12 +170,12 @@ import com.metrolist.android.extensions.findActivity
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.locale.AppLocale
 import com.metrolist.android.playback.AndroidPlaybackController
+import com.metrolist.android.playback.DownloadQueueState
 import com.metrolist.android.playback.ListenTogetherPlaybackRequest
 import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.playback.PlaybackSnackbarEvents
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.SongDownloadManager
-import com.metrolist.android.playback.isRunnable
 import com.metrolist.android.playback.resolveIncomingPlaybackSong
 import com.metrolist.android.playback.voiceSearchRequest
 import com.metrolist.android.ui.component.BottomSheetMenu
@@ -283,6 +283,7 @@ import com.metrolist.shared.generated.resources.offline_mode
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.profile
 import com.metrolist.shared.generated.resources.search
+import com.metrolist.shared.generated.resources.settings
 import com.metrolist.shared.generated.resources.update_pending
 import com.metrolist.shared.generated.resources.updates_action
 import com.metrolist.shared.generated.resources.updates_available_message
@@ -363,7 +364,6 @@ import com.metrolist.shared.ui.playback.LocalPlaybackController
 import com.metrolist.shared.ui.player.LocalPlayerPlatform
 import com.metrolist.shared.ui.player.PlayerScreen
 import com.metrolist.shared.ui.player.shouldShowMusicVideoSurface
-import com.metrolist.shared.ui.screens.SupportPrompt
 import com.metrolist.shared.ui.screens.pageKey
 import com.metrolist.shared.ui.screens.toHomeSection
 import com.metrolist.shared.ui.settings.SettingsPageId
@@ -485,7 +485,7 @@ fun MetrolistApp(
             onRejectPairing = AndroidDeviceConnect.manager::rejectPairing,
         )
         val initialStartRoute = remember { resolveAndPersistStartupScreen() }
-        val topLevelRoutes = remember { setOf(Screen.Home, Screen.Search, Screen.Statistics, Screen.Library, Screen.EasterEgg) }
+        val topLevelRoutes = remember { setOf(Screen.Home, Screen.Search, Screen.Statistics, Screen.Library, Screen.Settings, Screen.EasterEgg) }
         val navigationState =
             key(navigationSaveKey) {
                 rememberNavigationState(
@@ -638,8 +638,6 @@ fun MetrolistApp(
             }
         }
 
-        SupportPrompt()
-
         PopupContent(updatePrompt) { release ->
             AlertDialog(
                 onDismissRequest = { updatePrompt = null },
@@ -781,7 +779,10 @@ fun MetrolistApp(
         val statusBarHeight = WindowInsets.statusBars.getTop(LocalDensity.current)
         val hasDesktopCaption = shouldUseDesktopCaption(Build.VERSION.SDK_INT, captionHeight, useDesktopLayout, statusBarHeight)
         val shouldShowNavigationBar =
-            (useDesktopUi || currentRoute in topLevelRoutes) &&
+            (
+                useDesktopUi ||
+                    (currentRoute in topLevelRoutes && (currentRoute != Screen.Settings || Settings.shared.showBottomNavSettings))
+            ) &&
                 !(currentRoute == Screen.Search && searchResultsVisible)
         val usesDirectionalNavigation = isAndroidTv || isAutomotive
         val navigationSuiteType =
@@ -1542,7 +1543,10 @@ fun MetrolistApp(
                                                         }
                                                     }
                                                     if (navigationState.topLevelRoute == Screen.Library &&
-                                                        downloadRequests.any { it.state.isRunnable }
+                                                        downloadRequests.any {
+                                                            it.state != DownloadQueueState.COMPLETED &&
+                                                                it.state != DownloadQueueState.CANCELLED
+                                                        }
                                                     ) {
                                                         TopBarIconButton(
                                                             floating = useFloatingTopBar,
@@ -1566,7 +1570,7 @@ fun MetrolistApp(
                                                                 ),
                                                         ) {
                                                             Icon(
-                                                                MetrolistIcons.Outlined.Settings,
+                                                                MetrolistIcons.Outlined.Adb,
                                                                 contentDescription = stringResource(Res.string.devtools_title),
                                                                 modifier = Modifier.size(24.dp),
                                                             )
@@ -1586,6 +1590,24 @@ fun MetrolistApp(
                                                             Icon(
                                                                 MetrolistIcons.Outlined.Group,
                                                                 contentDescription = stringResource(Res.string.listen_together),
+                                                                modifier = Modifier.size(24.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                    if (!Settings.shared.showBottomNavSettings && !useDesktopUi) {
+                                                        TopBarIconButton(
+                                                            floating = useFloatingTopBar,
+                                                            onClick = { navigator.navigate(Screen.Settings) },
+                                                            modifier =
+                                                                Modifier.tvFocusHighlight(
+                                                                    CircleShape,
+                                                                    scale = 1.08f,
+                                                                    bringIntoView = false,
+                                                                ),
+                                                        ) {
+                                                            Icon(
+                                                                MetrolistIcons.Outlined.Settings,
+                                                                contentDescription = stringResource(Res.string.settings),
                                                                 modifier = Modifier.size(24.dp),
                                                             )
                                                         }
@@ -2450,7 +2472,7 @@ fun resolveAndPersistStartupScreen(): Screen {
 
 fun NavKey.isVisibleNavigationScreen(): Boolean =
     when (this) {
-        Screen.Home, Screen.Search, Screen.Statistics, Screen.Library, Screen.EasterEgg -> true
+        Screen.Home, Screen.Search, Screen.Statistics, Screen.Library, Screen.Settings, Screen.EasterEgg -> true
         else -> false
     }
 

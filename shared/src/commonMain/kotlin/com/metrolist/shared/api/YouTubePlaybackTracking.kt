@@ -30,13 +30,18 @@ internal class YouTubePlaybackTracking(
 
     fun playbackTrackingSession(): PlaybackTrackingSession = PlaybackTrackingSession(innerTube.sessionSnapshot())
 
-    fun isPlaybackTrackingSessionCurrent(playbackSession: PlaybackTrackingSession): Boolean =
-        innerTube.sessionSnapshot() == playbackSession.snapshot
+    fun isPlaybackTrackingSessionCurrent(playbackSession: PlaybackTrackingSession): Boolean {
+        val current = innerTube.sessionSnapshot()
+        val captured = playbackSession.snapshot
+        return current.cookie == captured.cookie &&
+            current.dataSyncId == captured.dataSyncId &&
+            current.authUser == captured.authUser
+    }
 
     internal fun playbackReportingAccountKey(playbackSession: PlaybackTrackingSession = playbackTrackingSession()): String? {
         val session = playbackSession.snapshot
-        supportedYouTubeAuthCredential(session.cookie.orEmpty()) ?: return null
-        val identity = session.dataSyncId?.takeIf { it.isNotBlank() } ?: return null
+        val credential = supportedYouTubeAuthCredential(session.cookie.orEmpty()) ?: return null
+        val identity = session.dataSyncId?.takeIf { it.isNotBlank() } ?: return "sap:${credential.hashCode()}:${session.authUser}"
         return "datasync:$identity:${session.authUser}"
     }
 
@@ -109,8 +114,19 @@ internal class YouTubePlaybackTracking(
         format: Int?,
         playbackSession: PlaybackTrackingSession,
     ): Boolean {
-        if (!isPlaybackReportingEnabled() || !isPlaybackTrackingSessionCurrent(playbackSession)) return false
-        val playbackUrl = normalizePlaybackStatsUrl(playbackTrackingUrl) ?: return false
+        if (!isPlaybackReportingEnabled()) {
+            YtLogger.w("HistorySync", "Playback report skipped: reporting disabled or missing SAPISID auth")
+            return false
+        }
+        if (!isPlaybackTrackingSessionCurrent(playbackSession)) {
+            YtLogger.w("HistorySync", "Playback report skipped: auth session changed")
+            return false
+        }
+        val playbackUrl = normalizePlaybackStatsUrl(playbackTrackingUrl)
+        if (playbackUrl == null) {
+            YtLogger.w("HistorySync", "Playback report skipped: rejected stats URL")
+            return false
+        }
         val response =
             innerTube.registerPlaybackWithSession(
                 client = YouTubeClient.WEB_REMIX,
@@ -161,7 +177,7 @@ internal class YouTubePlaybackTracking(
         if (parsed.protocol != URLProtocol.HTTPS || parsed.port != 443 || parsed.user != null || parsed.password != null) return null
         if (parsed.encodedPath !in setOf("/api/stats/playback", "/api/stats/watchtime")) return null
         return when (parsed.host) {
-            "music.youtube.com", "s.youtube.com" -> value
+            "music.youtube.com", "s.youtube.com", "www.youtube.com" -> value
             else -> null
         }
     }

@@ -1,3 +1,14 @@
+---v15.2.0
+# SimpMetro 15.2.0
+Standalone SimpMetro release combining fast InnerTubeX playback, Material 3 Expressive & player styles, spatial DSP, cross-device sync, and YouTube Music listen history sync.
+
+## Highlights
+- Fixed YouTube Music listen history sync across Android and Desktop (`allowPlaybackTrackingFallback`, session identity checks, and stats URL normalization)
+- Removed upstream startup support prompt, retargeted About/Updaters to SimpMetro, and unified in-app branding
+- Fixed Settings crashes, missing keys, and floating navigation bar overflow hiding Library
+- Precomputed AudioEffectsDsp reverb coefficients and wired 8D/Reverb/Delay DSP into Desktop AudioRenderer
+- Improved Cross-Device Tailscale/LAN sync with history snapshot deduplication and IPv6 endpoint support
+
 ---v14.0.1
 # Fixes after 14.0.0
 Metrolist 14.0.1 fixes upgrades from 13.x, playback and desktop stability, and brings back several 13.x features.

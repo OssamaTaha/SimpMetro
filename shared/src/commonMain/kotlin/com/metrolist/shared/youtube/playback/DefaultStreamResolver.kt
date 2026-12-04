@@ -1237,6 +1237,7 @@ class DefaultStreamResolver(
             useRangeChunks = useRangeChunks,
             rangeChunkSizeBytes = rangeChunkSizeBytes,
             playbackTracking = playbackTracking,
+            allowPlaybackTrackingFallback = !isLive,
             streamDiagnostics = streamDiagnostics,
             videoUrl = videoUrl,
             videoWidth = videoWidth,

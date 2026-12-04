@@ -90,7 +90,7 @@ internal fun SettingsUiRegistryBuilder.registerPrivacySettings(host: SharedSetti
                     title = stringResource(Res.string.history_duration),
                     description = stringResource(Res.string.history_duration_desc),
                     valueLabel = stringResource(Res.string.settings_seconds_value, settings.historyDuration.roundToInt()),
-                    value = settings.historyDuration,
+                    value = settings.historyDuration.coerceIn(5f, 60f),
                     defaultValue = settings.defaultValue(settings::historyDuration),
                     range = 5f..60f,
                     steps = 10,
@@ -220,7 +220,7 @@ internal fun SettingsUiRegistryBuilder.registerPrivacySettings(host: SharedSetti
                         onClick = {},
                     )
                 } else {
-                    hiddenItems.forEach { item ->
+                    hiddenItems.distinctBy { "${it.type}:${it.id}" }.forEach { item ->
                         custom(
                             id = "hiddenHome:${item.type}:${item.id}",
                             title = item.title,
@@ -260,7 +260,7 @@ internal fun SettingsUiRegistryBuilder.registerPrivacySettings(host: SharedSetti
                         onClick = {},
                     )
                 } else {
-                    hiddenItems.forEach { item ->
+                    hiddenItems.distinctBy { "${it.type}:${it.id}" }.forEach { item ->
                         val typeLabel =
                             when (item.type) {
                                 HiddenLibraryItemType.AUTO -> stringResource(Res.string.hidden_item_type_auto)
@@ -317,7 +317,7 @@ internal fun SettingsUiRegistryBuilder.registerPrivacySettings(host: SharedSetti
                 } else {
                     items(
                         remember(blockedArtists, host.onOpenArtist) {
-                            blockedArtists.map { artist ->
+                            blockedArtists.distinctBy { it.id }.map { artist ->
                                 SettingsItemRegistration(
                                     id = "blockedArtist:${artist.id}",
                                     title = artist.name,
@@ -369,7 +369,7 @@ internal fun SettingsUiRegistryBuilder.registerPrivacySettings(host: SharedSetti
                 if (blockedSongs.isEmpty()) {
                     action("empty", stringResource(Res.string.blocked_songs_empty), enabled = false, onClick = {})
                 } else {
-                    blockedSongs.forEach { song ->
+                    blockedSongs.distinctBy { it.id }.forEach { song ->
                         custom(
                             id = "blockedSong:${song.id}",
                             title = song.title,

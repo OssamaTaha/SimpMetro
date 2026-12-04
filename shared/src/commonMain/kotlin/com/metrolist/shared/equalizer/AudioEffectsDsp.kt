@@ -68,6 +68,9 @@ class AudioEffectsDsp(
     private val combIdxR = IntArray(4)
     private val combFilterL = FloatArray(4)
     private val combFilterR = FloatArray(4)
+    private var cachedReverbRt60 = -1f
+    private val combDecayL = FloatArray(4)
+    private val combDecayR = FloatArray(4)
 
     private val allpassDelays = intArrayOf(556, 441).map { ((it * sampleRate) / 44100).coerceAtLeast(16) }
     private val allpassBufL = allpassDelays.map { FloatArray(it) }
@@ -120,6 +123,14 @@ class AudioEffectsDsp(
 
         if (!eightDEnabled && !delayEnabled && !reverbEnabled) return
 
+        if (reverbEnabled && reverbMix > 0.001f && reverbRt60 != cachedReverbRt60) {
+            cachedReverbRt60 = reverbRt60
+            for (c in 0 until 4) {
+                combDecayL[c] = 10.0.pow((-3.0 * combDelaysL[c]) / (reverbRt60 * sampleRate)).toFloat().coerceIn(0.1f, 0.96f)
+                combDecayR[c] = 10.0.pow((-3.0 * combDelaysR[c]) / (reverbRt60 * sampleRate)).toFloat().coerceIn(0.1f, 0.96f)
+            }
+        }
+
         val phaseStep = (2.0 * PI) / (sampleRate * eightDPeriodSec) * eightDDir
 
         var i = 0
@@ -165,18 +176,16 @@ class AudioEffectsDsp(
                     val bufL = combBufL[c]
                     val idxL = combIdxL[c]
                     val outL = bufL[idxL]
-                    val decayL = 10.0.pow((-3.0 * combDelaysL[c]) / (reverbRt60 * sampleRate)).toFloat().coerceIn(0.1f, 0.96f)
                     combFilterL[c] = outL * (1f - reverbDamping) + combFilterL[c] * reverbDamping
-                    bufL[idxL] = (preL + combFilterL[c] * decayL).coerceIn(-1.5f, 1.5f)
+                    bufL[idxL] = (preL + combFilterL[c] * combDecayL[c]).coerceIn(-1.5f, 1.5f)
                     combIdxL[c] = (idxL + 1) % bufL.size
                     wetL += outL
 
                     val bufR = combBufR[c]
                     val idxR = combIdxR[c]
                     val outR = bufR[idxR]
-                    val decayR = 10.0.pow((-3.0 * combDelaysR[c]) / (reverbRt60 * sampleRate)).toFloat().coerceIn(0.1f, 0.96f)
                     combFilterR[c] = outR * (1f - reverbDamping) + combFilterR[c] * reverbDamping
-                    bufR[idxR] = (preR + combFilterR[c] * decayR).coerceIn(-1.5f, 1.5f)
+                    bufR[idxR] = (preR + combFilterR[c] * combDecayR[c]).coerceIn(-1.5f, 1.5f)
                     combIdxR[c] = (idxR + 1) % bufR.size
                     wetR += outR
                 }

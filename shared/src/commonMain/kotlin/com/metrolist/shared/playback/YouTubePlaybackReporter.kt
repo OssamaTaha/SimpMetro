@@ -394,7 +394,8 @@ class YouTubePlaybackReporter internal constructor(
                             )
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (_: Exception) {
+                        } catch (e: Exception) {
+                            Logger.w(REPORTING_TAG, "getPlaybackTracking failed type=${e::class.simpleName}")
                             null
                         }
                 }

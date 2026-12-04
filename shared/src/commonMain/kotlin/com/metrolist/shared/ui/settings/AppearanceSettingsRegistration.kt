@@ -79,7 +79,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             SettingsChoice(ThemePaletteStyle.NEUTRAL.name, stringResource(Res.string.theme_palette_neutral)),
             SettingsChoice(ThemePaletteStyle.CONTENT.name, stringResource(Res.string.theme_palette_content)),
         )
-    val selectedPalette = paletteChoices.first { it.id == settings.themePaletteStyle.name }.label
+    val selectedPalette = paletteChoices.selectedLabel(settings.themePaletteStyle.name)
     page(
         id = SettingsPageId.APPEARANCE,
         title = stringResource(Res.string.appearance_title),
@@ -91,7 +91,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             choice(
                 id = "themeMode",
                 title = stringResource(Res.string.theme_mode),
-                valueLabel = themeChoices.first { it.id == selectedThemeMode.name }.label,
+                valueLabel = themeChoices.selectedLabel(selectedThemeMode.name),
                 choices = themeChoices,
                 selectedChoiceId = selectedThemeMode.name,
             ) { id ->
@@ -127,8 +127,8 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             ) { settings.materialYouEnabled = it }
             switch(
                 id = "enableLiquidGlass",
-                title = "Liquid Glass UI",
-                description = "Frosted translucent glass effect for navigation bars & floating surfaces",
+                title = stringResource(Res.string.appearance_liquid_glass),
+                description = stringResource(Res.string.appearance_liquid_glass_description),
                 checked = settings.enableLiquidGlass,
             ) { settings.enableLiquidGlass = it }
             switch(
@@ -217,7 +217,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 choice(
                     id = "densityScaleFactor",
                     title = stringResource(Res.string.display_density),
-                    valueLabel = densityChoices.first { it.id == selectedDensity.name }.label,
+                    valueLabel = densityChoices.selectedLabel(selectedDensity.name),
                     choices = densityChoices,
                     selectedChoiceId = selectedDensity.name,
                     description = stringResource(Res.string.settings_interface_density_summary),
@@ -256,7 +256,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 choice(
                     id = "defaultOpenTab",
                     title = stringResource(Res.string.appearance_default_open_tab),
-                    valueLabel = tabChoices.first { it.id == selectedTab }.label,
+                    valueLabel = tabChoices.selectedLabel(selectedTab),
                     choices = tabChoices,
                     selectedChoiceId = selectedTab,
                     description = stringResource(Res.string.settings_initial_tab_summary),
@@ -286,7 +286,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 choice(
                     id = "appLayout",
                     title = stringResource(Res.string.settings_app_layout),
-                    valueLabel = appLayoutChoices.first { it.id == selectedAppLayout.name }.label,
+                    valueLabel = appLayoutChoices.selectedLabel(selectedAppLayout.name),
                     choices = appLayoutChoices,
                     selectedChoiceId = selectedAppLayout.name,
                     description = stringResource(Res.string.settings_app_layout_summary),
@@ -380,7 +380,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     id = "swipeSensitivity",
                     title = stringResource(Res.string.appearance_mini_player_swipe_sensitivity),
                     valueLabel = "${settings.swipeSensitivity.roundToInt()}${stringResource(Res.string.percent_symbol)}",
-                    value = settings.swipeSensitivity,
+                    value = settings.swipeSensitivity.coerceIn(0f, 100f),
                     defaultValue = settings.defaultValue(settings::swipeSensitivity),
                     range = 0f..100f,
                     steps = 99,
@@ -415,6 +415,11 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     settings.defaultOpenTab =
                         normalizeDefaultOpenTab(settings.defaultOpenTab, settings.showBottomNavHome, settings.showBottomNavSearch, it)
                 }
+                switch(
+                    id = "showSettingsTab",
+                    title = stringResource(Res.string.appearance_show_settings_tab),
+                    checked = settings.showBottomNavSettings,
+                ) { settings.showBottomNavSettings = it }
                 val tabChoices =
                     buildList {
                         if (settings.showBottomNavHome) add(SettingsChoice("HOME", stringResource(Res.string.home)))
@@ -587,21 +592,16 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             settings.playerThumbnailStyle.takeIf { style -> thumbnailChoices.any { it.id == style.name } }
                 ?: PlayerThumbnailStyle.COMPACT
         val playerTypeChoices =
-            if (host.platform == SettingsPlatform.DESKTOP) {
-                listOf(
-                    SettingsChoice(PlayerType.MODERN.name, stringResource(Res.string.player_type_modern)),
-                    SettingsChoice(PlayerType.VINTAGE.name, stringResource(Res.string.player_type_vintage)),
-                )
-            } else {
-                listOf(
-                    SettingsChoice(PlayerType.MODERN.name, stringResource(Res.string.player_type_modern)),
-                    SettingsChoice(PlayerType.VINTAGE.name, stringResource(Res.string.player_type_vintage)),
-                    SettingsChoice(PlayerType.CLASSIC.name, stringResource(Res.string.player_type_classic)),
-                    SettingsChoice(PlayerType.APPLE_MUSIC.name, "Apple Music"),
-                    SettingsChoice(PlayerType.SOUNDCLOUD.name, "SoundCloud"),
-                    SettingsChoice(PlayerType.SPOTIFY.name, "Spotify"),
-                    SettingsChoice(PlayerType.M3_EXPRESSIVE.name, "Material 3 Expressive"),
-                )
+            buildList {
+                add(SettingsChoice(PlayerType.MODERN.name, stringResource(Res.string.player_type_modern)))
+                add(SettingsChoice(PlayerType.VINTAGE.name, stringResource(Res.string.player_type_vintage)))
+                if (host.platform != SettingsPlatform.DESKTOP) {
+                    add(SettingsChoice(PlayerType.CLASSIC.name, stringResource(Res.string.player_type_classic)))
+                }
+                add(SettingsChoice(PlayerType.APPLE_MUSIC.name, stringResource(Res.string.player_type_apple_music)))
+                add(SettingsChoice(PlayerType.SOUNDCLOUD.name, stringResource(Res.string.player_type_soundcloud)))
+                add(SettingsChoice(PlayerType.SPOTIFY.name, stringResource(Res.string.player_type_spotify)))
+                add(SettingsChoice(PlayerType.M3_EXPRESSIVE.name, stringResource(Res.string.player_type_m3_expressive)))
             }
         val selectedPlayerType =
             if (host.platform == SettingsPlatform.DESKTOP && settings.playerType == PlayerType.CLASSIC) {
@@ -655,7 +655,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     choice(
                         id = "playerThumbnailStyle",
                         title = stringResource(Res.string.player_thumbnail_style),
-                        valueLabel = thumbnailChoices.first { it.id == selectedThumbnailStyle.name }.label,
+                        valueLabel = thumbnailChoices.selectedLabel(selectedThumbnailStyle.name),
                         choices = thumbnailChoices,
                         selectedChoiceId = selectedThumbnailStyle.name,
                         description = stringResource(Res.string.settings_thumbnail_shape_summary),
@@ -705,7 +705,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 choice(
                     id = "playerBackground",
                     title = stringResource(Res.string.player_background_style),
-                    valueLabel = playerBackgroundChoices.first { it.id == selectedBackground.name }.label,
+                    valueLabel = playerBackgroundChoices.selectedLabel(selectedBackground.name),
                     choices = playerBackgroundChoices,
                     selectedChoiceId = selectedBackground.name,
                 ) { settings.playerBackgroundStyle = PlayerBackgroundStyle.valueOf(it) }
@@ -714,7 +714,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 choice(
                     id = "sliderStyle",
                     title = stringResource(Res.string.slider_style),
-                    valueLabel = sliderChoices.first { it.id == selectedSliderStyle.name }.label,
+                    valueLabel = sliderChoices.selectedLabel(selectedSliderStyle.name),
                     choices = sliderChoices,
                     selectedChoiceId = selectedSliderStyle.name,
                 ) { selected ->
@@ -791,7 +791,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     id = "animatedCoverResolution",
                     title = stringResource(Res.string.animated_cover_resolution),
                     description = stringResource(Res.string.animated_cover_resolution_desc),
-                    valueLabel = resolutionChoices.first { it.id == settings.animatedCoverResolution.name }.label,
+                    valueLabel = resolutionChoices.selectedLabel(settings.animatedCoverResolution.name),
                     choices = resolutionChoices,
                     selectedChoiceId = settings.animatedCoverResolution.name,
                     enabled = settings.enableAnimatedCovers,
@@ -828,7 +828,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                         id = "appleMusicArtistVideoResolution",
                         title = stringResource(Res.string.apple_music_artist_video_quality_title),
                         description = stringResource(Res.string.apple_music_artist_video_quality_description),
-                        valueLabel = resolutionChoices.first { it.id == settings.appleMusicArtistVideoResolution.name }.label,
+                        valueLabel = resolutionChoices.selectedLabel(settings.appleMusicArtistVideoResolution.name),
                         choices = resolutionChoices,
                         selectedChoiceId = settings.appleMusicArtistVideoResolution.name,
                     ) { settings.appleMusicArtistVideoResolution = AnimatedCoverResolution.valueOf(it) }
@@ -860,14 +860,14 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                         id = "youtubeCanvasQuality",
                         title = stringResource(Res.string.youtube_canvas_quality),
                         description = stringResource(Res.string.youtube_canvas_quality_desc),
-                        valueLabel = canvasQualityChoices.first { it.id == settings.youtubeCanvasQuality.name }.label,
+                        valueLabel = canvasQualityChoices.selectedLabel(settings.youtubeCanvasQuality.name),
                         choices = canvasQualityChoices,
                         selectedChoiceId = settings.youtubeCanvasQuality.name,
                     ) { settings.youtubeCanvasQuality = MusicVideoQuality.valueOf(it) }
                     choice(
                         id = "youtubeCanvasMode",
                         title = stringResource(Res.string.youtube_canvas_mode),
-                        valueLabel = canvasModeChoices.first { it.id == settings.youtubeCanvasMode.name }.label,
+                        valueLabel = canvasModeChoices.selectedLabel(settings.youtubeCanvasMode.name),
                         choices = canvasModeChoices,
                         selectedChoiceId = settings.youtubeCanvasMode.name,
                         description = stringResource(Res.string.settings_canvas_playback_summary),
@@ -905,7 +905,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     id = "miniPlayerType",
                     title = stringResource(Res.string.appearance_mini_player_type),
                     description = stringResource(Res.string.settings_player_layout_summary),
-                    valueLabel = miniPlayerTypeChoices.first { it.id == settings.miniPlayerType.name }.label,
+                    valueLabel = miniPlayerTypeChoices.selectedLabel(settings.miniPlayerType.name),
                     choices = miniPlayerTypeChoices,
                     selectedChoiceId = settings.miniPlayerType.name,
                 ) { settings.miniPlayerType = MiniPlayerType.valueOf(it) }
@@ -913,7 +913,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     choice(
                         id = "miniPlayerBackground",
                         title = stringResource(Res.string.player_background_style),
-                        valueLabel = miniPlayerBackgroundChoices.first { it.id == selectedMiniPlayerBackground }.label,
+                        valueLabel = miniPlayerBackgroundChoices.selectedLabel(selectedMiniPlayerBackground),
                         choices = miniPlayerBackgroundChoices,
                         selectedChoiceId = selectedMiniPlayerBackground,
                     ) { settings.miniPlayerBackgroundStyle = it }

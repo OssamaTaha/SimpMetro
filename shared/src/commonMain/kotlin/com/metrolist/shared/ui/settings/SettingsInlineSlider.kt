@@ -55,13 +55,16 @@ internal fun SettingsGroupRegistryBuilder.inlineSlider(
 ) {
     custom(id, title, description, enabled) { onSettingValueChanged ->
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+            val safeSteps = steps.coerceAtLeast(0)
+            val clampedValue = value.coerceIn(range)
+            val clampedDefault = defaultValue.coerceIn(range)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.bodyLarge)
                     Text(valueLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
-                SettingsResetButton(enabled = enabled && value != defaultValue) {
-                    onValueChange(defaultValue)
+                SettingsResetButton(enabled = enabled && clampedValue != clampedDefault) {
+                    onValueChange(clampedDefault)
                     onSettingValueChanged()
                 }
             }
@@ -74,10 +77,11 @@ internal fun SettingsGroupRegistryBuilder.inlineSlider(
                 )
             }
             val haptics = rememberMetrolistHaptics()
-            val detents = remember(range, steps) { SliderDetents(range, steps, value) }
-            detents.reset(value)
-            val sliderState = remember(range, steps) { SliderState(value = value, trackRange = range, steps = steps) }
-            sliderState.value = value
+            val detents = remember(range, safeSteps) { SliderDetents(range, safeSteps, clampedValue) }
+            detents.reset(clampedValue)
+            val sliderState =
+                remember(range, safeSteps) { SliderState(value = clampedValue, trackRange = range, steps = safeSteps) }
+            sliderState.value = clampedValue
             Slider(
                 state = sliderState,
                 onValueChange = {

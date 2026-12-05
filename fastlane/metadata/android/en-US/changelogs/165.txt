@@ -1,0 +1,4 @@
+- Tailscale-first Cross-Device Sync (100.64.0.0/10 & .ts.net) before LAN IP fallback
+- Fixed Android tun0 Tailscale interface detection so Android advertises its Tailscale IP
+- Multi-endpoint peer memory so mDNS LAN discovery no longer overwrites Tailscale endpoints
+- Faster 4s connect timeout for quick failover between Tailscale and LAN

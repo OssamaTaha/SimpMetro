@@ -1,3 +1,9 @@
+---v15.3.1
+# SimpMetro 15.3.1
+- Tailscale-first Cross-Device Sync (`100.64.0.0/10` / `.ts.net`) before LAN IP fallback, including Android `tun0` Tailscale interface detection
+- Multi-endpoint peer memory and payload advertisement so mDNS LAN discovery no longer overwrites Tailscale endpoints
+- Faster 4s HTTP connect timeout for quick failover between Tailscale and LAN endpoints
+
 ---v15.3.0
 # SimpMetro 15.3.0
 - Distinct Player Appearance styles (`Apple Music`, `Spotify`, `SoundCloud`, `M3 Expressive`) in portrait and Desktop player controls

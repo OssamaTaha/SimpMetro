@@ -88,6 +88,7 @@ data class CrossDeviceSyncPayload(
     val deviceName: String,
     val timestamp: Long,
     val senderEndpoint: String? = null,
+    val senderEndpoints: List<String> = emptyList(),
     val songs: List<SyncSong> = emptyList(),
     val playlists: List<SyncPlaylist> = emptyList(),
     val history: List<SyncHistoryEntry> = emptyList(),
@@ -117,6 +118,7 @@ data class PairedSyncPeer(
     val deviceId: String,
     val deviceName: String,
     val endpoint: String,
+    val endpoints: List<String> = emptyList(),
     val lastSyncedAt: Long = 0L,
 )
 

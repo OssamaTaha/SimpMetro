@@ -9,8 +9,34 @@ internal actual fun getLocalIpV4Addresses(): List<String> = deviceConnectLanIpv4
 fun getAvailableSyncEndpoints(port: Int = 8765): List<String> =
     deviceConnectLanIpv4Addresses()
         .mapNotNull { it.hostAddress }
-        .sortedByDescending { it.startsWith("100.") }
+        .sortedByDescending(::isTailscaleIpv4Host)
         .map { "http://$it:$port" }
+
+internal fun isTailscaleIpv4Host(host: String): Boolean {
+    val parts = host.split('.')
+    if (parts.size != 4) return false
+    val first = parts[0].toIntOrNull() ?: return false
+    val second = parts[1].toIntOrNull() ?: return false
+    return first == 100 && second in 64..127
+}
+
+internal fun isTailscaleAddress(address: InetAddress): Boolean {
+    val bytes = address.address
+    if (bytes.size == 4) {
+        val first = bytes[0].toInt() and 0xFF
+        val second = bytes[1].toInt() and 0xFF
+        return first == 100 && second in 64..127
+    }
+    if (bytes.size == 16) {
+        return (bytes[0].toInt() and 0xFF) == 0xfd &&
+            (bytes[1].toInt() and 0xFF) == 0x7a &&
+            (bytes[2].toInt() and 0xFF) == 0x11 &&
+            (bytes[3].toInt() and 0xFF) == 0x5c &&
+            (bytes[4].toInt() and 0xFF) == 0xa1 &&
+            (bytes[5].toInt() and 0xFF) == 0xe0
+    }
+    return false
+}
 
 internal fun isDeviceConnectLanIpv4(address: Inet4Address): Boolean =
     !address.isLoopbackAddress && !address.isLinkLocalAddress &&
@@ -46,13 +72,15 @@ internal fun deviceConnectLanInterfaces(): List<NetworkInterface> =
             .toList()
             .filter {
                 runCatching {
-                    val isTailscale = isTailscaleInterface(it.name, it.displayName.orEmpty())
+                    val isTailscale =
+                        isTailscaleInterface(it.name, it.displayName.orEmpty()) ||
+                            it.inetAddresses.toList().any(::isTailscaleAddress)
                     it.isUp &&
                         !it.isLoopback &&
                         !it.isVirtual &&
                         (!it.isPointToPoint || isTailscale) &&
                         (it.supportsMulticast() || isTailscale) &&
-                        isDeviceConnectLanInterfaceName(it.name, it.displayName.orEmpty())
+                        (isTailscale || isDeviceConnectLanInterfaceName(it.name, it.displayName.orEmpty()))
                 }.getOrDefault(false)
             }
     }.getOrDefault(emptyList())

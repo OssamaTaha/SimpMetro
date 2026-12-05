@@ -95,20 +95,30 @@ object CrossDeviceSyncEngine {
         deviceId: String,
         deviceName: String,
         endpoint: String,
+        extraEndpoints: List<String> = emptyList(),
     ) {
-        val normalizedEndpoint = normalizeEndpoint(endpoint)
-        if (normalizedEndpoint.isBlank()) return
+        val incomingEndpoints = sortEndpointsTailscaleFirst(listOf(endpoint) + extraEndpoints)
+        val primaryIncoming = incomingEndpoints.firstOrNull().orEmpty()
+        if (primaryIncoming.isBlank()) return
         val now = Clock.System.now().toEpochMilliseconds()
+        val matchingExisting =
+            _pairedPeers.value.filter { existing ->
+                val existingAll = (existing.endpoints + existing.endpoint).map(::normalizeEndpoint).filter { it.isNotBlank() }
+                (deviceId.isNotBlank() && existing.deviceId == deviceId) ||
+                    existingAll.any { it in incomingEndpoints }
+            }
+        val mergedEndpoints =
+            sortEndpointsTailscaleFirst(
+                incomingEndpoints +
+                    matchingExisting.flatMap { it.endpoints + it.endpoint },
+            )
         val updated =
-            _pairedPeers.value
-                .filterNot {
-                    (deviceId.isNotBlank() && it.deviceId == deviceId) ||
-                        normalizeEndpoint(it.endpoint) == normalizedEndpoint
-                } +
+            _pairedPeers.value.filterNot { it in matchingExisting } +
                 PairedSyncPeer(
-                    deviceId = deviceId.ifBlank { normalizedEndpoint },
-                    deviceName = deviceName.ifBlank { normalizedEndpoint },
-                    endpoint = normalizedEndpoint,
+                    deviceId = deviceId.ifBlank { primaryIncoming },
+                    deviceName = deviceName.ifBlank { matchingExisting.firstOrNull()?.deviceName ?: primaryIncoming },
+                    endpoint = mergedEndpoints.firstOrNull() ?: primaryIncoming,
+                    endpoints = mergedEndpoints,
                     lastSyncedAt = now,
                 )
         savePairedPeers(updated)
@@ -179,25 +189,71 @@ object CrossDeviceSyncEngine {
         return "http://$host:$port"
     }
 
-    private fun candidateEndpoints(peerEndpoint: String): List<String> {
-        val primary = normalizeEndpoint(peerEndpoint)
-        if (primary.isBlank()) return emptyList()
-        val authority = primary.removePrefix("http://")
+    private fun isTailscaleEndpoint(endpoint: String): Boolean {
+        val authority =
+            endpoint
+                .trim()
+                .removePrefix("http://")
+                .removePrefix("https://")
+                .substringBefore('/')
         val host =
             if (authority.startsWith("[")) {
-                authority.substringBefore("]:", authority) + if (authority.contains("]:")) "]" else ""
+                authority.substringAfter("[").substringBefore("]")
             } else {
-                authority.substringBeforeLast(':', authority)
+                authority.substringBefore(':')
+            }.lowercase()
+        if (host.endsWith(".ts.net")) return true
+        if (host.startsWith("fd7a:115c:a1e0:")) return true
+        val parts = host.split('.')
+        if (parts.size == 4) {
+            val first = parts[0].toIntOrNull()
+            val second = parts[1].toIntOrNull()
+            if (first == 100 && second != null && second in 64..127) return true
+        }
+        return false
+    }
+
+    private fun sortEndpointsTailscaleFirst(endpoints: Iterable<String>): List<String> =
+        endpoints
+            .map(::normalizeEndpoint)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sortedWith(
+                compareBy<String>(
+                    { if (isTailscaleEndpoint(it)) 0 else 1 },
+                    { if (it.substringAfterLast(':').toIntOrNull() == 8765) 0 else 1 },
+                ),
+            )
+
+    private fun candidateEndpoints(
+        peerEndpoint: String,
+        extraEndpoints: List<String> = emptyList(),
+    ): List<String> {
+        val primary = normalizeEndpoint(peerEndpoint)
+        val storedPeerEndpoints =
+            _pairedPeers.value
+                .filter { peer ->
+                    val normalizedStored = (peer.endpoints + peer.endpoint).map(::normalizeEndpoint)
+                    primary.isNotBlank() && primary in normalizedStored
+                }.flatMap { it.endpoints + it.endpoint }
+        val allInputs = (listOf(peerEndpoint) + extraEndpoints + storedPeerEndpoints).map(::normalizeEndpoint).filter { it.isNotBlank() }
+        if (allInputs.isEmpty()) return emptyList()
+        val expanded =
+            allInputs.flatMap { ep ->
+                val authority = ep.removePrefix("http://")
+                val host =
+                    if (authority.startsWith("[")) {
+                        authority.substringBefore("]:", authority) + if (authority.contains("]:")) "]" else ""
+                    } else {
+                        authority.substringBeforeLast(':', authority)
+                    }
+                val port = authority.substringAfterLast(':', "").toIntOrNull() ?: 8765
+                buildList {
+                    if (host.isNotBlank()) add("http://$host:8765")
+                    if (port != 8765) add(ep)
+                }
             }
-        val port = authority.substringAfterLast(':', "").toIntOrNull() ?: 8765
-        return buildList {
-            if (host.isNotBlank()) {
-                add("http://$host:8765")
-            }
-            if (port != 8765) {
-                add(primary)
-            }
-        }.distinct()
+        return sortEndpointsTailscaleFirst(expanded)
     }
 
     suspend fun exportPayload(
@@ -324,11 +380,14 @@ object CrossDeviceSyncEngine {
                     actOfflineOnCellular = Settings.shared.actOfflineOnCellular,
                 )
 
+            val advertisedEndpoints = sortEndpointsTailscaleFirst(localEndpointsProvider?.invoke().orEmpty())
+
             CrossDeviceSyncPayload(
                 deviceId = deviceId,
                 deviceName = deviceName,
                 timestamp = now,
-                senderEndpoint = localEndpointsProvider?.invoke()?.firstOrNull(),
+                senderEndpoint = advertisedEndpoints.firstOrNull(),
+                senderEndpoints = advertisedEndpoints,
                 songs = songsList,
                 playlists = playlistsList,
                 history = eventsList,
@@ -352,11 +411,13 @@ object CrossDeviceSyncEngine {
             var historyCount = 0
             val now = Clock.System.now().toEpochMilliseconds()
 
-            if (!payload.senderEndpoint.isNullOrBlank()) {
+            val senderEndpoints = sortEndpointsTailscaleFirst(listOfNotNull(payload.senderEndpoint) + payload.senderEndpoints)
+            if (senderEndpoints.isNotEmpty()) {
                 rememberPairedPeer(
                     deviceId = payload.deviceId,
                     deviceName = payload.deviceName,
-                    endpoint = payload.senderEndpoint,
+                    endpoint = senderEndpoints.first(),
+                    extraEndpoints = senderEndpoints.drop(1),
                 )
             }
 
@@ -565,6 +626,7 @@ object CrossDeviceSyncEngine {
         deviceId: String,
         deviceName: String,
         downloadedIds: List<String> = emptyList(),
+        extraEndpoints: List<String> = emptyList(),
     ): Result<CrossDeviceSyncResult> =
         withContext(Dispatchers.IO) {
             if (_isSyncing.value) {
@@ -581,7 +643,7 @@ object CrossDeviceSyncEngine {
                         stage = "Preparing library, history, and settings…",
                         fraction = 0.10f,
                     )
-                val candidates = candidateEndpoints(peerEndpoint)
+                val candidates = candidateEndpoints(peerEndpoint, extraEndpoints)
                 if (candidates.isEmpty()) {
                     throw IllegalArgumentException("Enter a valid device IP address or scan QR code.")
                 }
@@ -740,6 +802,7 @@ object CrossDeviceSyncEngine {
                     deviceId = peerPayload.deviceId,
                     deviceName = peerPayload.deviceName,
                     endpoint = connectedEndpoint ?: normalized,
+                    extraEndpoints = listOfNotNull(peerPayload.senderEndpoint) + peerPayload.senderEndpoints,
                 )
 
                 _syncProgress.value =
@@ -793,6 +856,7 @@ object CrossDeviceSyncEngine {
                     deviceId = Settings.shared.deviceConnectDeviceId,
                     deviceName = Settings.shared.deviceConnectDeviceName,
                     downloadedIds = downloaded,
+                    extraEndpoints = peer.endpoints,
                 )
             result.onSuccess { res ->
                 anySuccess = true

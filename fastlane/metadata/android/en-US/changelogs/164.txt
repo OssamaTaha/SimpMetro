@@ -1,0 +1,4 @@
+- Distinct Player Appearance styles (Apple Music, Spotify, SoundCloud, M3 Expressive) across Android & Desktop
+- Enhanced Liquid Glass translucency on Floating Nav Bar, MiniPlayer, and Player controls
+- Direct P2P file sync over port 8765 first with live progress on both devices
+- Speed Dial top-up and automatic Desktop Dashboard history refresh

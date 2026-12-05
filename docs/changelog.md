@@ -1,3 +1,10 @@
+---v15.3.0
+# SimpMetro 15.3.0
+- Distinct Player Appearance styles (`Apple Music`, `Spotify`, `SoundCloud`, `M3 Expressive`) in portrait and Desktop player controls
+- Enhanced Liquid Glass translucency across Floating Navigation Bar, MiniPlayer, and Player controls
+- Direct P2P file sync over port 8765 first (eliminating 10s DeviceConnect timeouts) with live progress on both sending and receiving devices
+- Speed Dial recommendation top-up and automatic Desktop Dashboard history refresh
+
 ---v15.2.0
 # SimpMetro 15.2.0
 Standalone SimpMetro release combining fast InnerTubeX playback, Material 3 Expressive & player styles, spatial DSP, cross-device sync, and YouTube Music listen history sync.

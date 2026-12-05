@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -117,13 +118,13 @@ private fun <T> FloatingNavigationBar(
     val liquidGlass = Settings.shared.enableLiquidGlass
     val barColor =
         if (liquidGlass) {
-            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.74f)
+            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.58f)
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         }
     val glassBorder =
         if (liquidGlass) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
         } else {
             null
         }

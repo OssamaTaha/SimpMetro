@@ -191,9 +191,11 @@ object CrossDeviceSyncEngine {
             }
         val port = authority.substringAfterLast(':', "").toIntOrNull() ?: 8765
         return buildList {
-            add(primary)
-            if (port != 8765 && host.isNotBlank()) {
+            if (host.isNotBlank()) {
                 add("http://$host:8765")
+            }
+            if (port != 8765) {
+                add(primary)
             }
         }.distinct()
     }
@@ -820,6 +822,25 @@ object CrossDeviceSyncEngine {
         return aggregated
     }
 
+    fun updateIncomingFileProgress(
+        peerLabel: String,
+        songTitle: String,
+        bytesSize: Long,
+    ) {
+        val current = _syncProgress.value
+        val newFiles = current.filesTransferred + 1
+        val newBytes = current.bytesTransferred + bytesSize
+        _syncProgress.value =
+            current.copy(
+                active = true,
+                peerName = peerLabel,
+                stage = "Receiving file ($newFiles)…",
+                detail = songTitle,
+                filesTransferred = newFiles,
+                bytesTransferred = newBytes,
+            )
+    }
+
     suspend fun handleIncomingSync(
         incomingJson: String,
         database: MusicDatabase,
@@ -829,8 +850,26 @@ object CrossDeviceSyncEngine {
     ): String =
         withContext(Dispatchers.Default) {
             val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(incomingJson)
-            mergePayload(database, peerPayload)
+            val peerLabel = peerPayload.deviceName.ifBlank { peerPayload.deviceId }
+            _syncProgress.value =
+                SyncProgress(
+                    active = true,
+                    peerName = peerLabel,
+                    stage = "Receiving sync from $peerLabel…",
+                    detail = "${peerPayload.songs.size} songs • ${peerPayload.playlists.size} playlists • ${peerPayload.history.size} history",
+                    fraction = 0.4f,
+                )
+            val result = mergePayload(database, peerPayload)
             val responsePayload = exportPayload(database, deviceId, deviceName, downloadedIds)
+            _lastSyncResult.value = result
+            _syncProgress.value =
+                SyncProgress(
+                    active = false,
+                    peerName = peerLabel,
+                    stage = "Sync complete",
+                    detail = "${result.songsMerged} songs • ${result.playlistsMerged} playlists • ${result.historyMerged} history",
+                    fraction = 1f,
+                )
             json.encodeToString(responsePayload)
         }
 

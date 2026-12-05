@@ -155,6 +155,7 @@ actual class LocalDeviceServer {
                             val bytes = call.receiveChannel().toByteArray()
                             val saved = handler(song, bytes, mimeType)
                             if (saved) {
+                                CrossDeviceSyncEngine.updateIncomingFileProgress("Peer", song.title, bytes.size.toLong())
                                 call.respond(HttpStatusCode.OK, "Saved")
                             } else {
                                 call.respond(HttpStatusCode.InternalServerError, "Failed to save file")

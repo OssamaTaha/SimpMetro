@@ -2285,6 +2285,28 @@ fun PlayerScreen(
                                                 PlayerType.SPOTIFY,
                                                 PlayerType.M3_EXPRESSIVE,
                                                 -> {
+                                                    val liquidGlass = Settings.shared.enableLiquidGlass
+                                                    val styledContainerColor =
+                                                        when {
+                                                            playerType == PlayerType.APPLE_MUSIC -> Color.White.copy(alpha = 0.16f)
+                                                            playerType == PlayerType.SPOTIFY -> Color(0xFF1DB954).copy(alpha = 0.22f)
+                                                            playerType == PlayerType.SOUNDCLOUD -> Color(0xFFFF5500).copy(alpha = 0.22f)
+                                                            liquidGlass -> Color.White.copy(alpha = 0.14f)
+                                                            else -> sideButtonContainerColor
+                                                        }
+                                                    val styledContentColor =
+                                                        when {
+                                                            playerType == PlayerType.APPLE_MUSIC -> Color.White
+                                                            playerType == PlayerType.SPOTIFY -> Color(0xFF1DB954)
+                                                            playerType == PlayerType.SOUNDCLOUD -> Color(0xFFFF5500)
+                                                            else -> sideButtonContentColor
+                                                        }
+                                                    val styledRoundedRect =
+                                                        when (playerType) {
+                                                            PlayerType.M3_EXPRESSIVE -> true
+                                                            PlayerType.APPLE_MUSIC, PlayerType.SPOTIFY -> false
+                                                            else -> Settings.shared.useRoundedRectPlayButton
+                                                        }
                                                     PlayerPrimaryControls(
                                                         isPlaying = isPlaying,
                                                         isLoading = isPlaybackLoading && contentActive,
@@ -2308,10 +2330,10 @@ fun PlayerScreen(
                                                             hapticManager.perform(HapticEvent.PRESS)
                                                             viewModel.next()
                                                         },
-                                                        showLabels = true,
-                                                        sideButtonContainerColor = sideButtonContainerColor,
-                                                        sideButtonContentColor = sideButtonContentColor,
-                                                        useRoundedRect = Settings.shared.useRoundedRectPlayButton,
+                                                        showLabels = playerType != PlayerType.SPOTIFY && playerType != PlayerType.APPLE_MUSIC,
+                                                        sideButtonContainerColor = styledContainerColor,
+                                                        sideButtonContentColor = styledContentColor,
+                                                        useRoundedRect = styledRoundedRect,
                                                         modifier = Modifier.fillMaxWidth(),
                                                         buttonHeight = primaryControlSize,
                                                         playPauseFocusRequester = playPauseFocusRequester,

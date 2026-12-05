@@ -10,6 +10,7 @@ import com.metrolist.shared.db.entities.Event
 import com.metrolist.shared.db.entities.HistorySnapshot
 import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.db.entities.PlaylistSongMap
+import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.db.upsertHistorySong
 import com.metrolist.shared.db.withDatabaseTransaction
 import com.metrolist.shared.deviceconnect.createDeviceConnectHttpClient
@@ -18,11 +19,15 @@ import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,11 +66,16 @@ object CrossDeviceSyncEngine {
     private val _pairedPeers = MutableStateFlow(loadPairedPeers())
     val pairedPeers = _pairedPeers.asStateFlow()
 
+    private val _historySyncRevision = MutableStateFlow(0L)
+    val historySyncRevision = _historySyncRevision.asStateFlow()
+
     var onNewDownloadsRequested: ((List<String>) -> Unit)? = null
     var onHistorySynced: (() -> Unit)? = null
     var localDatabaseProvider: (() -> MusicDatabase)? = null
     var localDownloadsProvider: (suspend () -> List<String>)? = null
     var localEndpointsProvider: (() -> List<String>)? = null
+    var localAudioFileProvider: (suspend (String) -> SyncAudioFile?)? = null
+    var onDownloadedFileReceived: (suspend (SongItem, ByteArray, String?) -> Boolean)? = null
 
     private var autoSyncScope: CoroutineScope? = null
     private var periodicSyncJob: Job? = null
@@ -218,7 +228,7 @@ object CrossDeviceSyncEngine {
                     )
                 }
 
-            val rawEvents = dao.events().first().take(1500)
+            val rawEvents = dao.events().first().take(10_000)
             val historySongIds = rawEvents.map { it.song.id }
             val songsMap = (librarySongs + likedSongs).distinctBy { it.id }.associateBy { it.id }.toMutableMap()
             val extraIds = (downloadedIds + allPlaylistSongIds + historySongIds).filterNot { it in songsMap }.distinct()
@@ -246,10 +256,14 @@ object CrossDeviceSyncEngine {
 
             val eventsList =
                 rawEvents.map { e ->
+                    val artistNames =
+                        e.song.orderedArtists
+                            .ifEmpty { e.song.artists }
+                            .joinToString(", ") { it.name }
                     SyncHistoryEntry(
                         songId = e.song.id,
                         title = e.song.title,
-                        artistsText = e.song.artists.joinToString(", ") { it.name },
+                        artistsText = artistNames,
                         albumText = e.song.album?.title,
                         thumbnailUrl = e.song.thumbnailUrl,
                         playedAt = toEpochMillis(e.event.timestamp),
@@ -509,10 +523,11 @@ object CrossDeviceSyncEngine {
                 }
             }
 
-            if (payload.downloadedSongIds.isNotEmpty()) {
+            if (payload.downloadedSongIds.isNotEmpty() && onDownloadedFileReceived == null) {
                 onDownloadsDiscovered(payload.downloadedSongIds)
             }
             if (historyCount > 0 || songsCount > 0) {
+                _historySyncRevision.value += 1L
                 onHistorySynced?.invoke()
             }
 
@@ -562,7 +577,7 @@ object CrossDeviceSyncEngine {
                         active = true,
                         peerName = displayTarget,
                         stage = "Preparing library, history, and settings…",
-                        fraction = 0.15f,
+                        fraction = 0.10f,
                     )
                 val candidates = candidateEndpoints(peerEndpoint)
                 if (candidates.isEmpty()) {
@@ -575,8 +590,9 @@ object CrossDeviceSyncEngine {
                     SyncProgress(
                         active = true,
                         peerName = displayTarget,
-                        stage = "Syncing with $displayTarget…",
-                        fraction = 0.45f,
+                        stage = "Connecting & exchanging metadata…",
+                        detail = "${localPayload.songs.size} songs • ${localPayload.playlists.size} playlists • ${localPayload.history.size} history",
+                        fraction = 0.25f,
                     )
                 var connectedEndpoint: String? = null
                 var responseText: String? = null
@@ -609,15 +625,114 @@ object CrossDeviceSyncEngine {
                             lastFailure,
                         )
                 val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(finalResponseText)
+                val peerLabel = peerPayload.deviceName.ifBlank { displayTarget }
 
                 _syncProgress.value =
                     SyncProgress(
                         active = true,
-                        peerName = peerPayload.deviceName.ifBlank { displayTarget },
-                        stage = "Merging songs, playlists, history & downloads…",
-                        fraction = 0.80f,
+                        peerName = peerLabel,
+                        stage = "Merging library & history…",
+                        detail = "${peerPayload.songs.size} songs • ${peerPayload.playlists.size} playlists • ${peerPayload.history.size} history",
+                        fraction = 0.45f,
                     )
                 val mergeResult = mergePayload(database, peerPayload)
+
+                val localDownloadedSet = downloadedIds.toSet()
+                val peerDownloadedSet = peerPayload.downloadedSongIds.toSet()
+                val toPull =
+                    if (onDownloadedFileReceived != null) {
+                        peerPayload.downloadedSongIds.filterNot { it in localDownloadedSet }.distinct()
+                    } else {
+                        emptyList()
+                    }
+                val toPush =
+                    if (localAudioFileProvider != null) {
+                        downloadedIds.filterNot { it in peerDownloadedSet }.distinct()
+                    } else {
+                        emptyList()
+                    }
+                val totalTransferCount = toPull.size + toPush.size
+                var filesTransferred = 0
+                var bytesTransferred = 0L
+
+                if (totalTransferCount > 0 && connectedEndpoint != null) {
+                    val peerSongsById = peerPayload.songs.associateBy { it.id }
+                    val localSongsById = localPayload.songs.associateBy { it.id }
+                    var index = 0
+
+                    for (songId in toPull) {
+                        index++
+                        val syncSong = peerSongsById[songId]
+                        val title = syncSong?.title ?: songId
+                        _syncProgress.value =
+                            SyncProgress(
+                                active = true,
+                                peerName = peerLabel,
+                                stage = "Receiving downloaded files ($index/$totalTransferCount)…",
+                                detail = title,
+                                fraction = 0.50f + (0.45f * index / totalTransferCount),
+                                currentFileIndex = index,
+                                totalFiles = totalTransferCount,
+                                currentFileName = title,
+                                bytesTransferred = bytesTransferred,
+                                filesTransferred = filesTransferred,
+                            )
+                        runCatching {
+                            val fileResp = httpClient.get("$connectedEndpoint/sync/v1/file/${songId.encodeURLPathPart()}")
+                            if (fileResp.status.value in 200..299) {
+                                val bytes = fileResp.body<ByteArray>()
+                                val mimeType = fileResp.headers["X-Sync-Mime-Type"]
+                                val songItem =
+                                    database.dao().getSongById(songId)?.toSongItem()
+                                        ?: syncSong?.toSongItem()
+                                        ?: SongItem(id = songId, title = title, thumbnail = null, artists = emptyList(), album = null)
+                                if (onDownloadedFileReceived?.invoke(songItem, bytes, mimeType) == true) {
+                                    filesTransferred++
+                                    bytesTransferred += bytes.size.toLong()
+                                }
+                            }
+                        }
+                    }
+
+                    for (songId in toPush) {
+                        index++
+                        val syncSong = localSongsById[songId]
+                        val title = syncSong?.title ?: songId
+                        _syncProgress.value =
+                            SyncProgress(
+                                active = true,
+                                peerName = peerLabel,
+                                stage = "Sending downloaded files ($index/$totalTransferCount)…",
+                                detail = title,
+                                fraction = 0.50f + (0.45f * index / totalTransferCount),
+                                currentFileIndex = index,
+                                totalFiles = totalTransferCount,
+                                currentFileName = title,
+                                bytesTransferred = bytesTransferred,
+                                filesTransferred = filesTransferred,
+                            )
+                        runCatching {
+                            val file = localAudioFileProvider?.invoke(songId) ?: return@runCatching
+                            val pushResp =
+                                httpClient.post("$connectedEndpoint/sync/v1/file/${songId.encodeURLPathPart()}") {
+                                    header("X-Sync-Mime-Type", file.mimeType)
+                                    header("X-Sync-Song-Title", title)
+                                    header("X-Sync-Song-Artists", syncSong?.artistsText.orEmpty())
+                                    setBody(file.bytes)
+                                }
+                            if (pushResp.status.value in 200..299) {
+                                filesTransferred++
+                                bytesTransferred += file.bytes.size.toLong()
+                            }
+                        }
+                    }
+                }
+
+                val finalResult =
+                    mergeResult.copy(
+                        filesTransferred = filesTransferred,
+                        bytesTransferred = bytesTransferred,
+                    )
 
                 rememberPairedPeer(
                     deviceId = peerPayload.deviceId,
@@ -628,12 +743,17 @@ object CrossDeviceSyncEngine {
                 _syncProgress.value =
                     SyncProgress(
                         active = false,
-                        peerName = peerPayload.deviceName.ifBlank { displayTarget },
+                        peerName = peerLabel,
                         stage = "Sync complete",
+                        detail = "${finalResult.songsMerged} songs • ${finalResult.playlistsMerged} playlists • ${finalResult.historyMerged} history • $filesTransferred files",
                         fraction = 1f,
+                        currentFileIndex = totalTransferCount,
+                        totalFiles = totalTransferCount,
+                        bytesTransferred = bytesTransferred,
+                        filesTransferred = filesTransferred,
                     )
-                _lastSyncResult.value = mergeResult
-                Result.success(mergeResult)
+                _lastSyncResult.value = finalResult
+                Result.success(finalResult)
             } catch (e: Exception) {
                 val errorResult =
                     CrossDeviceSyncResult(
@@ -658,6 +778,8 @@ object CrossDeviceSyncEngine {
         var totalPlaylists = 0
         var totalHistory = 0
         var totalDownloads = 0
+        var totalFiles = 0
+        var totalBytes = 0L
         var anySuccess = false
         var lastError: String? = null
 
@@ -676,6 +798,8 @@ object CrossDeviceSyncEngine {
                 totalPlaylists += res.playlistsMerged
                 totalHistory += res.historyMerged
                 totalDownloads += res.downloadsQueued
+                totalFiles += res.filesTransferred
+                totalBytes += res.bytesTransferred
             }.onFailure { err ->
                 lastError = err.message
             }
@@ -687,6 +811,8 @@ object CrossDeviceSyncEngine {
                 playlistsMerged = totalPlaylists,
                 historyMerged = totalHistory,
                 downloadsQueued = totalDownloads,
+                filesTransferred = totalFiles,
+                bytesTransferred = totalBytes,
                 isSuccess = anySuccess,
                 errorMessage = if (anySuccess) null else (lastError ?: "Sync failed"),
             )
@@ -707,6 +833,20 @@ object CrossDeviceSyncEngine {
             val responsePayload = exportPayload(database, deviceId, deviceName, downloadedIds)
             json.encodeToString(responsePayload)
         }
+
+    private fun SyncSong.toSongItem(): SongItem =
+        SongItem(
+            id = id,
+            title = title,
+            thumbnail = thumbnailUrl,
+            artists =
+                artistsText
+                    .split(", ")
+                    .filter { it.isNotBlank() }
+                    .map { ArtistTiny(id = null, name = it) },
+            album = albumText?.let { AlbumTiny(id = null, name = it) },
+            duration = durationSeconds?.toLong(),
+        )
 
     private fun toLocalDateTime(epochMillis: Long): LocalDateTime =
         Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())

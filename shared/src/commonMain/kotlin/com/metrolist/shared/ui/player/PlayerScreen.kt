@@ -2162,7 +2162,13 @@ fun PlayerScreen(
                                                 canSeek = !isListenTogetherGuest,
                                                 isCasting = castState.isConnected,
                                                 songId = currentSong?.id,
-                                                progressColor = textBackgroundColor.takeIf { playerType == PlayerType.CLASSIC },
+                                                progressColor =
+                                                    when (playerType) {
+                                                        PlayerType.CLASSIC -> textBackgroundColor
+                                                        PlayerType.SPOTIFY -> Color(0xFF1DB954)
+                                                        PlayerType.APPLE_MUSIC -> Color.White.copy(alpha = 0.92f)
+                                                        else -> null
+                                                    },
                                                 isLive = uiState.isLive || playbackResource?.isLive == true,
                                             )
                                         }

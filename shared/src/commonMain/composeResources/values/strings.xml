@@ -22,7 +22,7 @@
     <string name="library_sync_peer_hint">e.g. 100.100.24.47:48517</string>
     <string name="library_sync_connect_and_sync">Connect &amp; Sync</string>
     <string name="library_sync_success">Synced %1$d items, %2$d playlists, and %3$d downloads</string>
-    <string name="library_sync_history_success">Synced %1$d songs, %2$d playlists, %3$d history, and %4$d downloads</string>
+    <string name="library_sync_history_success">Synced %1$d songs, %2$d playlists, %3$d history, and %4$d files (%5$s)</string>
     <string name="library_sync_rerun">Sync Now / Rerun Sync</string>
     <string name="library_sync_failed">Device sync failed. Check Tailscale connection and try again.</string>
     <string name="library_sync_card_title">Connect &amp; Sync between Devices</string>

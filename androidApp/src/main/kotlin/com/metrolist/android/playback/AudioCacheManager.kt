@@ -41,6 +41,7 @@ import com.metrolist.shared.playback.ffmpeg.DirectPlaybackCache
 import com.metrolist.shared.playback.ffmpeg.SabrInputStream
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.storage.audioCacheBudget
+import com.metrolist.shared.sync.SyncAudioFile
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import com.metrolist.shared.youtube.playback.toCachedFormatEntity
 import com.metrolist.shared.youtube.playback.withCachedFormat
@@ -462,6 +463,63 @@ class AudioCacheManager(
             sabrPlaybackCache.clear()
             DirectPlaybackCache.clear(playbackCaptureDirectory(context))
             clearAudio(KIND_CACHE)
+        }
+
+    suspend fun exportDownloadedAudio(songId: String): SyncAudioFile? =
+        withContext(Dispatchers.IO) {
+            val entry = database.dao().cachedAudio(songId) ?: return@withContext null
+            if (entry.kind != KIND_DOWNLOAD || !downloadAvailable(entry.filePath)) return@withContext null
+            val bytes =
+                if (isContentUri(entry.filePath)) {
+                    context.contentResolver.openInputStream(entry.filePath.toUri())?.use { it.readBytes() }
+                } else {
+                    File(entry.filePath).takeIf { it.isFile && it.canRead() }?.readBytes()
+                } ?: return@withContext null
+            SyncAudioFile(
+                bytes = bytes,
+                mimeType = entry.mimeType ?: "audio/mp4",
+                fileName = File(entry.filePath).name,
+            )
+        }
+
+    suspend fun importDownloadedAudio(
+        song: SongItem,
+        bytes: ByteArray,
+        mimeType: String?,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            if (bytes.isEmpty()) return@withContext false
+            if (isDownloaded(song.id)) return@withContext true
+            storageLock.song(song.id) {
+                val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val ext = if (mimeType.orEmpty().contains("webm", ignoreCase = true) || mimeType.orEmpty().contains("opus", ignoreCase = true)) "opus" else "m4a"
+                val dir = internalDirectory(KIND_DOWNLOAD).apply { mkdirs() }
+                val dest = File(dir, "$safeId.$ext")
+                dest.writeBytes(bytes)
+                val now = System.currentTimeMillis()
+                val artist = song.artists.joinToString(", ") { it.name }.ifBlank { getString(Res.string.unknown_artist) }
+                database.withDatabaseTransaction {
+                    database.dao().upsertHistorySong(song)
+                    database.dao().upsert(
+                        CachedAudioEntity(
+                            songId = song.id,
+                            title = song.title,
+                            artist = artist,
+                            album = song.album?.name,
+                            thumbnailUrl = song.thumbnail,
+                            filePath = dest.absolutePath,
+                            mimeType = mimeType ?: "audio/mp4",
+                            fileSize = bytes.size.toLong(),
+                            cachedAt = now,
+                            lastAccessedAt = now,
+                            cacheLocation = "DOWNLOAD_$LOCATION_INTERNAL",
+                            kind = KIND_DOWNLOAD,
+                        ),
+                    )
+                    database.dao().updateDownloadedInfo(song.id, true, Instant.fromEpochMilliseconds(now).toLocalDateTime(TimeZone.UTC))
+                }
+                true
+            }
         }
 
     suspend fun clearDownloads() = clearAudio(KIND_DOWNLOAD)

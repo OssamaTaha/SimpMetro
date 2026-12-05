@@ -874,8 +874,14 @@ class HomeViewModel(
                         initialSpeedDialPins.await()
                         val localSpeedDial = latestSpeedDialPins
 
+                        val primarySpeedDialSections =
+                            authenticatedSpeedDialSectionsDeferred.await().getOrDefault(emptyList())
                         val rawSpeedDialSections =
-                            authenticatedSpeedDialSectionsDeferred.await().getOrDefault(emptyList()).ifEmpty { rawHomeSections }
+                            if (primarySpeedDialSections.sumOf { it.items.size } < SPEED_DIAL_ITEM_LIMIT) {
+                                (primarySpeedDialSections + rawHomeSections).distinctBy { it.browseId ?: it.title }
+                            } else {
+                                primarySpeedDialSections
+                            }
                         val localSongMetadata =
                             loadLocalSongMetadata(
                                 sections = rawHomeSections + exploreSections + rawSpeedDialSections,

@@ -1023,17 +1023,13 @@ private fun runDesktopApp(args: Array<String>) {
                     .keys
                     .toList()
             }
-            CrossDeviceSyncEngine.onNewDownloadsRequested = { songIds ->
-                applicationScope.launch(Dispatchers.IO) {
-                    val songs =
-                        songIds.mapNotNull { id ->
-                            database.dao().getSongById(id)?.toSongItem()
-                        }
-                    if (songs.isNotEmpty()) {
-                        DownloadManager.downloadAll(songs)
-                    }
-                }
+            CrossDeviceSyncEngine.localAudioFileProvider = { songId ->
+                DownloadManager.getDownloadedAudioFile(songId)
             }
+            CrossDeviceSyncEngine.onDownloadedFileReceived = { song, bytes, mimeType ->
+                DownloadManager.importSyncedAudioFile(song, bytes, mimeType)
+            }
+            CrossDeviceSyncEngine.onNewDownloadsRequested = { _ -> }
             DesktopSmartDownloadManager.start(applicationScope)
 
             LastFM.initialize(

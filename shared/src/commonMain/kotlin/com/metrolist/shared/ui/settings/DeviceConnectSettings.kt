@@ -327,8 +327,23 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                             Text(
                                 "${syncProgress.stage} (${(syncProgress.fraction * 100).toInt()}%)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
+                            if (syncProgress.detail.isNotBlank() || syncProgress.bytesTransferred > 0L) {
+                                val bytesText =
+                                    if (syncProgress.bytesTransferred > 0L) {
+                                        val mb = syncProgress.bytesTransferred / (1024.0 * 1024.0)
+                                        " • ${((mb * 10).toInt() / 10.0)} MB"
+                                    } else {
+                                        ""
+                                    }
+                                Text(
+                                    "${syncProgress.detail}$bytesText",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
 
@@ -487,13 +502,16 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                     }
                     syncResult?.let { res ->
                         if (res.isSuccess) {
+                            val mb = res.bytesTransferred / (1024.0 * 1024.0)
+                            val sizeLabel = "${((mb * 10).toInt() / 10.0)} MB"
                             Text(
                                 stringResource(
                                     Res.string.library_sync_history_success,
                                     res.songsMerged,
                                     res.playlistsMerged,
                                     res.historyMerged,
-                                    res.downloadsQueued,
+                                    res.filesTransferred,
+                                    sizeLabel,
                                 ),
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodyMedium,

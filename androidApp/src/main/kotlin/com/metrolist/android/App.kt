@@ -335,18 +335,13 @@ class App :
         CrossDeviceSyncEngine.localDownloadsProvider = {
             get<MusicDatabase>().dao().cachedAudioIdsByKind(KIND_DOWNLOAD).first()
         }
-        CrossDeviceSyncEngine.onNewDownloadsRequested = { songIds ->
-            get<CoroutineScope>().launch(Dispatchers.IO) {
-                val db = get<MusicDatabase>()
-                val songs =
-                    songIds.mapNotNull { id ->
-                        db.dao().getSongById(id)?.toSongItem()
-                    }
-                if (songs.isNotEmpty()) {
-                    get<SongDownloadManager>().downloadAll(songs)
-                }
-            }
+        CrossDeviceSyncEngine.localAudioFileProvider = { songId ->
+            get<AudioCacheManager>().exportDownloadedAudio(songId)
         }
+        CrossDeviceSyncEngine.onDownloadedFileReceived = { song, bytes, mimeType ->
+            get<AudioCacheManager>().importDownloadedAudio(song, bytes, mimeType)
+        }
+        CrossDeviceSyncEngine.onNewDownloadsRequested = { _ -> }
 
         get<CoroutineScope>().launch(Dispatchers.Main.immediate) {
             observeDiscordInitialization {

@@ -7,6 +7,9 @@
 
 package com.metrolist.shared.deviceconnect
 
+import com.metrolist.shared.db.entities.toSongItem
+import com.metrolist.shared.model.ArtistTiny
+import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.sync.CrossDeviceSyncEngine
 import io.ktor.http.ContentType
@@ -17,11 +20,16 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.toByteArray
 import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
@@ -96,6 +104,61 @@ actual class LocalDeviceServer {
                                     downloadedIds = downloaded,
                                 )
                             call.respondText(responseText, ContentType.Application.Json)
+                        }
+                        get("/sync/v1/file/{songId}") {
+                            val clientAddress = call.request.local.remoteAddress
+                            if (!isDeviceConnectAllowedClientAddress(clientAddress)) {
+                                call.respond(HttpStatusCode.Forbidden, "Forbidden")
+                                return@get
+                            }
+                            val songId = call.parameters["songId"]?.takeIf { it.isNotBlank() }
+                            if (songId == null) {
+                                call.respond(HttpStatusCode.BadRequest, "Missing songId")
+                                return@get
+                            }
+                            val file = CrossDeviceSyncEngine.localAudioFileProvider?.invoke(songId)
+                            if (file == null) {
+                                call.respond(HttpStatusCode.NotFound, "File not available")
+                                return@get
+                            }
+                            call.response.header("X-Sync-Mime-Type", file.mimeType)
+                            call.respondBytes(file.bytes, runCatching { ContentType.parse(file.mimeType) }.getOrDefault(ContentType.Application.OctetStream))
+                        }
+                        post("/sync/v1/file/{songId}") {
+                            val clientAddress = call.request.local.remoteAddress
+                            if (!isDeviceConnectAllowedClientAddress(clientAddress)) {
+                                call.respond(HttpStatusCode.Forbidden, "Forbidden")
+                                return@post
+                            }
+                            val songId = call.parameters["songId"]?.takeIf { it.isNotBlank() }
+                            if (songId == null) {
+                                call.respond(HttpStatusCode.BadRequest, "Missing songId")
+                                return@post
+                            }
+                            val db = CrossDeviceSyncEngine.localDatabaseProvider?.invoke()
+                            val handler = CrossDeviceSyncEngine.onDownloadedFileReceived
+                            if (db == null || handler == null) {
+                                call.respond(HttpStatusCode.ServiceUnavailable, "File receiver unavailable")
+                                return@post
+                            }
+                            val mimeType = call.request.headers["X-Sync-Mime-Type"]
+                            val title = call.request.headers["X-Sync-Song-Title"] ?: songId
+                            val artists =
+                                call.request.headers["X-Sync-Song-Artists"]
+                                    .orEmpty()
+                                    .split(", ")
+                                    .filter { it.isNotBlank() }
+                                    .map { ArtistTiny(id = null, name = it) }
+                            val song =
+                                db.dao().getSongById(songId)?.toSongItem()
+                                    ?: SongItem(id = songId, title = title, thumbnail = null, artists = artists, album = null)
+                            val bytes = call.receiveChannel().toByteArray()
+                            val saved = handler(song, bytes, mimeType)
+                            if (saved) {
+                                call.respond(HttpStatusCode.OK, "Saved")
+                            } else {
+                                call.respond(HttpStatusCode.InternalServerError, "Failed to save file")
+                            }
                         }
                     }
                 }

@@ -7,6 +7,7 @@ package com.metrolist.desktop.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -36,6 +37,7 @@ import com.metrolist.shared.model.SearchFilter
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.state.GlobalYouTubeRepository
+import com.metrolist.shared.sync.CrossDeviceSyncEngine
 import com.metrolist.shared.ui.menu.cursorContextMenu
 import com.metrolist.shared.ui.menu.rememberCursorContextMenuState
 import com.metrolist.shared.ui.screens.StatisticsItem
@@ -86,7 +88,9 @@ fun StatsScreen() {
     val artistIds = remember { mutableStateMapOf<String, String>() }
     var artistFallbacks by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
 
-    LaunchedEffect(period, mode, dateRange, refreshKey) {
+    val syncRevision by CrossDeviceSyncEngine.historySyncRevision.collectAsState()
+
+    LaunchedEffect(period, mode, dateRange, refreshKey, syncRevision) {
         isLoading = true
         loadFailed = false
         artistLookupGeneration++

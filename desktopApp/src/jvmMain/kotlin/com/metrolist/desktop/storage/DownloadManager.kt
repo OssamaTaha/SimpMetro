@@ -25,6 +25,7 @@ import com.metrolist.shared.repository.LyricsRepository
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.storage.DownloadedPlaylists
+import com.metrolist.shared.sync.SyncAudioFile
 import com.metrolist.shared.utils.XdgUtils
 import com.metrolist.shared.youtube.extraction.models.toContentHints
 import com.metrolist.shared.youtube.playback.PlaybackResource
@@ -1058,6 +1059,76 @@ object DownloadManager {
             check(_downloadedFiles.value.isEmpty()) { "Some downloads could not be deleted" }
         }
     }
+
+    suspend fun getDownloadedAudioFile(songId: String): SyncAudioFile? =
+        withContext(Dispatchers.IO) {
+            val entry = _downloadedFiles.value.firstOrNull { it.songId == songId } ?: return@withContext null
+            val file = safePersistedFile(entry.audioFilePath) ?: return@withContext null
+            if (!file.isFile || !file.canRead()) return@withContext null
+            SyncAudioFile(
+                bytes = file.readBytes(),
+                mimeType = entry.mimeType ?: "audio/mp4",
+                fileName = file.name,
+            )
+        }
+
+    suspend fun importSyncedAudioFile(
+        song: SongItem,
+        bytes: ByteArray,
+        mimeType: String?,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            if (bytes.isEmpty()) return@withContext false
+            if (isDownloaded(song.id)) return@withContext true
+            val destination = reserveM4aDestination(song)
+            val isM4a = mimeType.orEmpty().contains("mp4", ignoreCase = true) || mimeType.orEmpty().contains("m4a", ignoreCase = true)
+            try {
+                if (isM4a) {
+                    destination.writeBytes(bytes)
+                } else {
+                    val tempSource = fileInDownloadDir("${song.id}.sync.${System.nanoTime()}.tmp")
+                    try {
+                        tempSource.writeBytes(bytes)
+                        transcodeSemaphore.withPermit {
+                            AudioDownloadTranscoder.transcodeToM4a(tempSource, destination, song) {}
+                        }
+                    } finally {
+                        runCatching { Files.deleteIfExists(tempSource.toPath()) }
+                    }
+                }
+                database?.let { db -> db.withDatabaseTransaction { db.dao().upsertHistorySong(song) } }
+                val entry =
+                    DownloadedFile(
+                        songId = song.id,
+                        title = song.title,
+                        artist = song.artists.joinToString(", ") { it.name },
+                        thumbnailUrl = song.thumbnail,
+                        audioFilePath = destination.absolutePath,
+                        thumbnailFilePath = null,
+                        duration = song.duration,
+                        downloadDate = System.currentTimeMillis(),
+                        album = song.album?.name,
+                        year = song.year,
+                        sourceUrl = "https://music.youtube.com/watch?v=${song.id}",
+                        mimeType = "audio/mp4",
+                        explicitness = song.artworkExplicitness,
+                    )
+                synchronized(metadataLock) {
+                    mutateMetadata { files ->
+                        files.removeAll { it.songId == entry.songId }
+                        files.add(entry)
+                    }
+                    updateState(song.id, DownloadState.DOWNLOADED)
+                }
+                true
+            } catch (e: CancellationException) {
+                destination.delete()
+                throw e
+            } catch (_: Exception) {
+                destination.delete()
+                false
+            }
+        }
 
     fun release() {
         activeJobs.values.forEach { it.cancel() }

@@ -106,6 +106,8 @@ data class CrossDeviceSyncResult(
     val playlistsMerged: Int = 0,
     val historyMerged: Int = 0,
     val downloadsQueued: Int = 0,
+    val filesTransferred: Int = 0,
+    val bytesTransferred: Long = 0L,
     val isSuccess: Boolean = true,
     val errorMessage: String? = null,
 )
@@ -118,9 +120,21 @@ data class PairedSyncPeer(
     val lastSyncedAt: Long = 0L,
 )
 
+data class SyncAudioFile(
+    val bytes: ByteArray,
+    val mimeType: String,
+    val fileName: String,
+)
+
 data class SyncProgress(
     val active: Boolean = false,
     val peerName: String = "",
     val stage: String = "",
+    val detail: String = "",
     val fraction: Float = 0f,
+    val currentFileIndex: Int = 0,
+    val totalFiles: Int = 0,
+    val currentFileName: String? = null,
+    val bytesTransferred: Long = 0L,
+    val filesTransferred: Int = 0,
 )

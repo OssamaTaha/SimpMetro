@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import com.metrolist.shared.settings.Settings
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,9 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -46,12 +46,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.metrolist.shared.ui.components.focusOutline
 
 val LocalFloatingNavBar = compositionLocalOf { false }
 
 private val FloatingBarHeight = 64.dp
-private val FloatingItemHeight = 48.dp
+private val FloatingItemHeight = 52.dp
+private val FloatingBarMaxWidth = 420.dp
 private val FloatingBarShadow = 6.dp
 private val NavSpring = spring<Float>(dampingRatio = 0.9f, stiffness = 700f)
 
@@ -110,13 +112,13 @@ private fun <T> FloatingNavigationBar(
     val liquidGlass = Settings.shared.enableLiquidGlass
     val barColor =
         if (liquidGlass) {
-            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.74f)
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.68f)
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         }
     val glassBorder =
         if (liquidGlass) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))
         } else {
             null
         }
@@ -124,14 +126,18 @@ private fun <T> FloatingNavigationBar(
     Row(
         modifier =
             modifier
-                .wrapContentWidth()
+                .fillMaxWidth()
+                .widthIn(max = FloatingBarMaxWidth)
                 .windowInsetsPadding(ShortNavigationBarDefaults.windowInsets)
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.wrapContentWidth().height(FloatingBarHeight),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .height(FloatingBarHeight),
             shape = CircleShape,
             color = barColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -139,16 +145,17 @@ private fun <T> FloatingNavigationBar(
             shadowElevation = if (liquidGlass) 12.dp else FloatingBarShadow,
         ) {
             Row(
-                modifier = Modifier.wrapContentWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 pillItems.forEach { item ->
                     FloatingNavigationItem(
                         item = item,
                         selected = item.key == selectedKey,
+                        liquidGlass = liquidGlass,
                         onClick = { onSelect(item.key) },
-                        modifier = itemModifier(item.key),
+                        modifier = Modifier.weight(1f).then(itemModifier(item.key)),
                     )
                 }
             }
@@ -158,7 +165,7 @@ private fun <T> FloatingNavigationBar(
             val selected = separateItem.key == selectedKey
             val container by animateColorAsState(
                 if (selected) {
-                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (liquidGlass) 0.88f else 1f)
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (liquidGlass) 0.85f else 1f)
                 } else {
                     barColor
                 },
@@ -192,18 +199,23 @@ private fun <T> FloatingNavigationBar(
 private fun <T> FloatingNavigationItem(
     item: AdaptiveNavigationItem<T>,
     selected: Boolean,
+    liquidGlass: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val indicator by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0f),
+        when {
+            selected && liquidGlass -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0f)
+        },
         label = "floatingItemIndicator",
     )
     val contentColor by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "floatingItemContent",
     )
-    Row(
+    Column(
         modifier =
             modifier
                 .height(FloatingItemHeight)
@@ -216,23 +228,24 @@ private fun <T> FloatingNavigationItem(
                     role = Role.Tab,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = ripple(),
-                ).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+                ).padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Icon(
             imageVector = if (selected) item.selectedIcon else item.icon,
-            contentDescription = null,
+            contentDescription = item.label,
             tint = contentColor,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(22.dp),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = item.label,
             color = contentColor,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }

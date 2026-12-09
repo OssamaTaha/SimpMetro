@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import com.metrolist.shared.settings.Settings
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -702,13 +703,20 @@ private fun <T> SlimNavigationBarContent(
     itemModifier: @Composable (T) -> Modifier,
     isCompact: Boolean,
 ) {
+    val liquidGlass = Settings.shared.enableLiquidGlass
+    val effectiveContainerColor =
+        if (liquidGlass) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+        } else {
+            containerColor
+        }
     ShortNavigationBar(
         modifier =
             Modifier
-                .background(containerColor)
+                .background(effectiveContainerColor)
                 .windowInsetsPadding(ShortNavigationBarDefaults.windowInsets)
                 .height(56.dp),
-        containerColor = containerColor,
+        containerColor = effectiveContainerColor,
         windowInsets = WindowInsets(0),
         arrangement =
             if (isCompact) {

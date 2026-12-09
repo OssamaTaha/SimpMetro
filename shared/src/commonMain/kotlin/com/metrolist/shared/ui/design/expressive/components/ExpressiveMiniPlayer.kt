@@ -208,9 +208,9 @@ fun ExpressiveMiniPlayer(
         onClick = onExpand,
         cornerRadius = ExpressiveMiniPlayerCornerRadius,
         expressive = true,
-        color = if (settings.enableLiquidGlass) containerColor.copy(alpha = 0.78f) else containerColor,
-        border = if (settings.enableLiquidGlass) BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)) else null,
-        elevation = if (settings.enableLiquidGlass) 10.dp else 3.dp,
+        color = if (settings.enableLiquidGlass) scheme.surfaceContainerHigh.copy(alpha = 0.66f) else containerColor,
+        border = if (settings.enableLiquidGlass) BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.18f)) else null,
+        elevation = if (settings.enableLiquidGlass) 12.dp else 3.dp,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp)) {
             val controlsMaxWidth = maxWidth * 0.5f

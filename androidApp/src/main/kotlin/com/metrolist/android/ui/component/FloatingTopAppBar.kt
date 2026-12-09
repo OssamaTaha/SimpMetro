@@ -48,7 +48,7 @@ fun Modifier.floatingBarCircle(): Modifier {
     val liquidGlass = Settings.shared.enableLiquidGlass
     val color =
         if (liquidGlass) {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f)
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.66f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         }
@@ -58,7 +58,7 @@ fun Modifier.floatingBarCircle(): Modifier {
         .background(color, CircleShape)
         .then(
             if (liquidGlass) {
-                Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
+                Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), CircleShape)
             } else {
                 Modifier
             },
@@ -80,7 +80,7 @@ fun TopBarIconButton(
         val liquidGlass = Settings.shared.enableLiquidGlass
         val containerColor =
             if (liquidGlass) {
-                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f)
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.66f)
             } else {
                 MaterialTheme.colorScheme.surfaceContainerHigh
             }
@@ -92,7 +92,7 @@ fun TopBarIconButton(
                     .shadow(if (liquidGlass) 10.dp else FloatingBarElementShadow, CircleShape)
                     .then(
                         if (liquidGlass) {
-                            Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
+                            Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), CircleShape)
                         } else {
                             Modifier
                         },
@@ -129,13 +129,13 @@ fun FloatingTopAppBar(
     val liquidGlass = Settings.shared.enableLiquidGlass
     val pillColor =
         if (liquidGlass) {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f)
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.66f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         }
     val glassBorder =
         if (liquidGlass) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
         } else {
             null
         }

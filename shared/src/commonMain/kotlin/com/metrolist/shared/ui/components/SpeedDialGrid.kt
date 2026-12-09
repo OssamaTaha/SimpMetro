@@ -143,7 +143,7 @@ fun SpeedDialGrid(
     landscapeMaxItemSize: Dp = 136.dp,
     gridState: LazyGridState,
     showSurprise: Boolean = true,
-    surpriseAtEndOfFirstPage: Boolean = false,
+    surpriseAtEndOfFirstPage: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     currentSongId: State<String?>,
     isPlaying: State<Boolean>,
@@ -155,7 +155,7 @@ fun SpeedDialGrid(
         showSurprise && enabledItems.isNotEmpty() && shouldShowSpeedDialSurprise(items.size, surprisePinned)
     val contentCount = items.size + if (showSurprise) 1 else 0
     val gridItemSize = Settings.shared.gridItemSize
-    val itemGap = GridTileSpacing
+    val itemGap = 8.dp
     val rootActive = LocalRootContentActive.current
     val currentRootActive by rememberUpdatedState(rootActive)
     val currentItems by rememberUpdatedState(items)
@@ -295,9 +295,16 @@ fun SpeedDialGrid(
             val layout = speedDialLayout(maxWidth, gridItemSize)
             val itemsPerPage = layout.itemsPerPage
             val surpriseIndex = if (surpriseAtEndOfFirstPage) items.size.coerceAtMost(itemsPerPage - 1) else 0
+            val pageCount = ((contentCount + itemsPerPage - 1) / itemsPerPage).coerceAtLeast(1)
+            val visibleRows =
+                if (pageCount == 1) {
+                    ((contentCount + layout.columns - 1) / layout.columns).coerceIn(1, layout.rows)
+                } else {
+                    layout.rows
+                }
             val tileSize = (maxWidth - itemGap * (layout.columns - 1)) / layout.columns
-            val pageHeight = tileSize * layout.rows + itemGap * (layout.rows - 1)
-            val pagerState = rememberPagerState(pageCount = { (contentCount + itemsPerPage - 1) / itemsPerPage })
+            val pageHeight = tileSize * visibleRows + itemGap * (visibleRows - 1)
+            val pagerState = rememberPagerState(pageCount = { pageCount })
             val flingBehavior = PagerDefaults.flingBehavior(pagerState)
             Column {
                 HorizontalPager(
@@ -314,7 +321,7 @@ fun SpeedDialGrid(
                                 .height(pageHeight),
                         verticalArrangement = Arrangement.spacedBy(itemGap),
                     ) {
-                        for (row in 0 until layout.rows) {
+                        for (row in 0 until visibleRows) {
                             Row(
                                 modifier =
                                     Modifier
@@ -323,7 +330,7 @@ fun SpeedDialGrid(
                                 horizontalArrangement = Arrangement.spacedBy(itemGap),
                             ) {
                                 for (col in 0 until layout.columns) {
-                                    val contentIndex = page * itemsPerPage + col * layout.rows + row
+                                    val contentIndex = page * itemsPerPage + row * layout.columns + col
                                     if (contentIndex < contentCount) {
                                         key(contentKey(contentIndex, surpriseIndex)) {
                                             Cell(contentIndex, surpriseIndex, Modifier.weight(1f).fillMaxHeight())

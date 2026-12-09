@@ -142,7 +142,12 @@ fun MetrolistNavigationScaffold(
             .takeIf { it in screens } ?: screens.first()
     val items =
         screens.mapNotNull { screen ->
-            val label = screen.labelRes?.let { stringResource(it) } ?: return@mapNotNull null
+            val label =
+                if (screen == Screen.Statistics) {
+                    "Stats"
+                } else {
+                    screen.labelRes?.let { stringResource(it) } ?: return@mapNotNull null
+                }
             val icon = screen.icon ?: screen.iconFilled ?: return@mapNotNull null
             AdaptiveNavigationItem(
                 key = screen,

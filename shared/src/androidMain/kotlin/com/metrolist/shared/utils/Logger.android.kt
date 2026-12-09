@@ -8,6 +8,7 @@ actual object Logger {
         message: String,
     ) {
         Timber.tag(tag).d(message)
+        AppLogStore.record(AppLogLevel.DEBUG, tag, message)
     }
 
     actual fun i(
@@ -15,6 +16,7 @@ actual object Logger {
         message: String,
     ) {
         Timber.tag(tag).i(message)
+        AppLogStore.record(AppLogLevel.INFO, tag, message)
     }
 
     actual fun w(
@@ -23,6 +25,7 @@ actual object Logger {
         throwable: Throwable?,
     ) {
         Timber.tag(tag).w(throwable, message)
+        AppLogStore.record(AppLogLevel.WARN, tag, message, throwable)
     }
 
     actual fun e(
@@ -31,5 +34,6 @@ actual object Logger {
         throwable: Throwable?,
     ) {
         Timber.tag(tag).e(throwable, message)
+        AppLogStore.record(AppLogLevel.ERROR, tag, message, throwable)
     }
 }

@@ -55,6 +55,7 @@ enum class SettingsPageId {
     UPDATES,
     UPDATE_DETAILS,
     ABOUT,
+    APP_LOGS,
     DEVTOOLS,
     PLAYBACK_BENCHMARK,
     SUPPORTED_LINKS,

@@ -504,6 +504,9 @@ class Settings(
     var reverbMix by preference("reverb_mix", 0.32f)
     // Liquid Glass
     var enableLiquidGlass by preference("enable_liquid_glass", false)
+    // In-App Logs & Diagnostics
+    var inAppLoggingEnabled by preference("in_app_logging_enabled", true)
+    var verboseDebugLogging by preference("verbose_debug_logging", false)
     // Content & Library Parity
     var radioAudioOnly by preference("radio_audio_only", false)
     var combineLocalAndYoutubeLiked by preference("combine_local_and_youtube_liked", true)
@@ -633,7 +636,7 @@ class Settings(
     var showBottomNavSearch by preference(ShowBottomNavSearchKey, true)
     var showBottomNavLibrary by preference(ShowBottomNavLibraryKey, true)
     var showBottomNavDashboard by preference("show_bottom_nav_dashboard", true)
-    var showBottomNavSettings by preference(ShowBottomNavSettingsKey, true)
+    var showBottomNavSettings by preference(ShowBottomNavSettingsKey, false)
     var speedDialArtworkRefreshTimes by blobPreference(SpeedDialArtworkRefreshTimesKey)
     var speedDialSurprisePinned by preference(SpeedDialSurprisePinnedKey, false)
 

@@ -31,6 +31,7 @@ fun rememberMetrolistSettingsRegistry(
     builder.registerContentSettings(host)
     builder.registerLyricsSettings(host)
     builder.registerPrivacySettings(host)
+    builder.registerAppLogSettings()
 
     @Composable
     fun customPage(
@@ -250,14 +251,22 @@ fun rememberMetrolistSettingsRegistry(
     )
     builder.rootGroup(
         stringResource(Res.string.settings_application_about),
-        *listOf(
-            SettingsPageId.UPDATES,
-            SettingsPageId.ANDROID_AUTO,
-            SettingsPageId.SUPPORTED_LINKS,
-            SettingsPageId.ABOUT,
-            SettingsPageId.DEVTOOLS,
-        ).filter { it in host.availablePages }
-            .toTypedArray(),
+        *buildList {
+            addAll(
+                listOf(
+                    SettingsPageId.UPDATES,
+                    SettingsPageId.ANDROID_AUTO,
+                    SettingsPageId.SUPPORTED_LINKS,
+                ).filter { it in host.availablePages },
+            )
+            add(SettingsPageId.APP_LOGS)
+            addAll(
+                listOf(
+                    SettingsPageId.ABOUT,
+                    SettingsPageId.DEVTOOLS,
+                ).filter { it in host.availablePages },
+            )
+        }.toTypedArray(),
     )
     return organizeSettingsRegistry(builder.build())
 }

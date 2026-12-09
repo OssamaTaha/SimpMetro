@@ -758,7 +758,7 @@ fun MobileApp(
             ),
             AdaptiveNavigationItem<MobileRoute>(
                 MobileRoute.Statistics,
-                "Dashboard",
+                "Stats",
                 MetrolistIcons.Outlined.BarChart,
                 MetrolistIcons.Filled.BarChart,
             ),

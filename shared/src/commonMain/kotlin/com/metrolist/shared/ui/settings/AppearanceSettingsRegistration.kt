@@ -617,14 +617,17 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 listOf(
                     SettingsChoice(PlayerType.M3_EXPRESSIVE.name, "Material 3 Expressive"),
                     SettingsChoice(PlayerType.MODERN.name, stringResource(Res.string.player_type_modern)),
+                    SettingsChoice(PlayerType.APPLE_MUSIC.name, "Apple Music"),
+                    SettingsChoice(PlayerType.SPOTIFY.name, "Spotify"),
+                    SettingsChoice(PlayerType.SOUNDCLOUD.name, "SoundCloud"),
                     SettingsChoice(PlayerType.CLASSIC.name, stringResource(Res.string.player_type_classic)),
                     SettingsChoice(PlayerType.VINTAGE.name, stringResource(Res.string.player_type_vintage)),
                 )
             }
         val selectedPlayerType =
             when {
-                host.platform == SettingsPlatform.DESKTOP && settings.playerType == PlayerType.CLASSIC -> PlayerType.VINTAGE
-                settings.playerType in setOf(PlayerType.APPLE_MUSIC, PlayerType.SOUNDCLOUD, PlayerType.SPOTIFY) -> PlayerType.M3_EXPRESSIVE
+                host.platform == SettingsPlatform.DESKTOP && settings.playerType !in setOf(PlayerType.MODERN, PlayerType.VINTAGE) ->
+                    PlayerType.MODERN
                 else -> settings.playerType
             }
         val playerBackgroundChoices =

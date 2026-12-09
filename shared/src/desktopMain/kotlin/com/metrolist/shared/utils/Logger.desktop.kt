@@ -6,6 +6,7 @@ actual object Logger {
         message: String,
     ) {
         LogBridge.sink?.invoke("DEBUG", tag, message, null)
+        AppLogStore.record(AppLogLevel.DEBUG, tag, message)
     }
 
     actual fun i(
@@ -13,6 +14,7 @@ actual object Logger {
         message: String,
     ) {
         LogBridge.sink?.invoke("INFO", tag, message, null)
+        AppLogStore.record(AppLogLevel.INFO, tag, message)
     }
 
     actual fun w(
@@ -21,6 +23,7 @@ actual object Logger {
         throwable: Throwable?,
     ) {
         LogBridge.sink?.invoke("WARN", tag, message, throwable)
+        AppLogStore.record(AppLogLevel.WARN, tag, message, throwable)
     }
 
     actual fun e(
@@ -29,5 +32,6 @@ actual object Logger {
         throwable: Throwable?,
     ) {
         LogBridge.sink?.invoke("ERROR", tag, message, throwable)
+        AppLogStore.record(AppLogLevel.ERROR, tag, message, throwable)
     }
 }

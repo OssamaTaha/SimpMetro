@@ -8,6 +8,7 @@
 package com.metrolist.shared.ui.player
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -2286,11 +2287,8 @@ fun PlayerScreen(
                                                     )
                                                 }
 
-                                                PlayerType.MODERN,
-                                                PlayerType.APPLE_MUSIC,
-                                                PlayerType.SOUNDCLOUD,
-                                                PlayerType.SPOTIFY,
                                                 PlayerType.M3_EXPRESSIVE -> {
+                                                    val liquidGlass = Settings.shared.enableLiquidGlass
                                                     PlayerPrimaryControls(
                                                         isPlaying = isPlaying,
                                                         isLoading = isPlaybackLoading && contentActive,
@@ -2315,9 +2313,157 @@ fun PlayerScreen(
                                                             viewModel.next()
                                                         },
                                                         showLabels = true,
-                                                        sideButtonContainerColor = sideButtonContainerColor,
-                                                        sideButtonContentColor = sideButtonContentColor,
+                                                        sideButtonContainerColor =
+                                                            if (liquidGlass) {
+                                                                textBackgroundColor.copy(alpha = 0.16f)
+                                                            } else {
+                                                                sideButtonContainerColor
+                                                            },
+                                                        sideButtonContentColor =
+                                                            if (liquidGlass) textBackgroundColor else sideButtonContentColor,
+                                                        useRoundedRect = true,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        buttonHeight = primaryControlSize,
+                                                        playPauseFocusRequester = playPauseFocusRequester,
+                                                    )
+                                                }
+
+                                                PlayerType.MODERN -> {
+                                                    val liquidGlass = Settings.shared.enableLiquidGlass
+                                                    PlayerPrimaryControls(
+                                                        isPlaying = isPlaying,
+                                                        isLoading = isPlaybackLoading && contentActive,
+                                                        showLoadingIndicator = !hasVisibleVideoTransitionIndicator,
+                                                        playText = stringResource(Res.string.play),
+                                                        pauseText = stringResource(Res.string.pause),
+                                                        onSkipPrevious = {
+                                                            Logger.d("Haptics", "Trigger PlayerScreen previous click")
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.previous()
+                                                        },
+                                                        onTogglePlay = {
+                                                            Logger.d(
+                                                                "Haptics",
+                                                                "Trigger PlayerScreen play pause click isPlaying=$isPlaying",
+                                                            )
+                                                            viewModel.togglePlayPause()
+                                                        },
+                                                        onSkipNext = {
+                                                            Logger.d("Haptics", "Trigger PlayerScreen next click")
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.next()
+                                                        },
+                                                        showLabels = false,
+                                                        sideButtonContainerColor =
+                                                            if (liquidGlass) {
+                                                                textBackgroundColor.copy(alpha = 0.16f)
+                                                            } else {
+                                                                Color.Transparent
+                                                            },
+                                                        sideButtonContentColor = textBackgroundColor,
                                                         useRoundedRect = Settings.shared.useRoundedRectPlayButton,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        buttonHeight = primaryControlSize,
+                                                        playPauseFocusRequester = playPauseFocusRequester,
+                                                    )
+                                                }
+
+                                                PlayerType.APPLE_MUSIC -> {
+                                                    PlayerPrimaryControls(
+                                                        isPlaying = isPlaying,
+                                                        isLoading = isPlaybackLoading && contentActive,
+                                                        showLoadingIndicator = !hasVisibleVideoTransitionIndicator,
+                                                        playText = stringResource(Res.string.play),
+                                                        pauseText = stringResource(Res.string.pause),
+                                                        onSkipPrevious = {
+                                                            Logger.d("Haptics", "Trigger PlayerScreen previous click")
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.previous()
+                                                        },
+                                                        onTogglePlay = {
+                                                            Logger.d(
+                                                                "Haptics",
+                                                                "Trigger PlayerScreen play pause click isPlaying=$isPlaying",
+                                                            )
+                                                            viewModel.togglePlayPause()
+                                                        },
+                                                        onSkipNext = {
+                                                            Logger.d("Haptics", "Trigger PlayerScreen next click")
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.next()
+                                                        },
+                                                        showLabels = false,
+                                                        sideButtonContainerColor = textBackgroundColor.copy(alpha = 0.14f),
+                                                        sideButtonContentColor = textBackgroundColor,
+                                                        useRoundedRect = false,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        buttonHeight = primaryControlSize,
+                                                        playPauseFocusRequester = playPauseFocusRequester,
+                                                    )
+                                                }
+
+                                                PlayerType.SPOTIFY -> {
+                                                    PlayerPrimaryControls(
+                                                        isPlaying = isPlaying,
+                                                        isLoading = isPlaybackLoading && contentActive,
+                                                        showLoadingIndicator = !hasVisibleVideoTransitionIndicator,
+                                                        playText = stringResource(Res.string.play),
+                                                        pauseText = stringResource(Res.string.pause),
+                                                        onSkipPrevious = {
+                                                            Logger.d("Haptics", "Trigger PlayerScreen previous click")
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.previous()
+                                                        },
+                                                        onTogglePlay = {
+                                                            Logger.d(
+                                                                "Haptics",
+                                                                "Trigger PlayerScreen play pause click isPlaying=$isPlaying",
+                                                            )
+                                                            viewModel.togglePlayPause()
+                                                        },
+                                                        onSkipNext = {
+                                                            Logger.d("Haptics", "Trigger PlayerScreen next click")
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.next()
+                                                        },
+                                                        showLabels = false,
+                                                        sideButtonContainerColor = Color.Transparent,
+                                                        sideButtonContentColor = textBackgroundColor,
+                                                        useRoundedRect = false,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        buttonHeight = primaryControlSize,
+                                                        playPauseFocusRequester = playPauseFocusRequester,
+                                                    )
+                                                }
+
+                                                PlayerType.SOUNDCLOUD -> {
+                                                    PlayerPrimaryControls(
+                                                        isPlaying = isPlaying,
+                                                        isLoading = isPlaybackLoading && contentActive,
+                                                        showLoadingIndicator = !hasVisibleVideoTransitionIndicator,
+                                                        playText = stringResource(Res.string.play),
+                                                        pauseText = stringResource(Res.string.pause),
+                                                        onSkipPrevious = {
+                                                            Logger.d("Haptics", "Trigger PlayerScreen previous click")
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.previous()
+                                                        },
+                                                        onTogglePlay = {
+                                                            Logger.d(
+                                                                "Haptics",
+                                                                "Trigger PlayerScreen play pause click isPlaying=$isPlaying",
+                                                            )
+                                                            viewModel.togglePlayPause()
+                                                        },
+                                                        onSkipNext = {
+                                                            Logger.d("Haptics", "Trigger PlayerScreen next click")
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.next()
+                                                        },
+                                                        showLabels = true,
+                                                        sideButtonContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                                        sideButtonContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        useRoundedRect = true,
                                                         modifier = Modifier.fillMaxWidth(),
                                                         buttonHeight = primaryControlSize,
                                                         playPauseFocusRequester = playPauseFocusRequester,
@@ -2336,12 +2482,29 @@ fun PlayerScreen(
                                                 if (abs(speed - 1f) >= 0.01f) add("${((speed * 100f).toInt() / 100f)}x")
                                             }
                                         if (dspChips.isNotEmpty()) {
+                                            val glass = Settings.shared.enableLiquidGlass
                                             Spacer(Modifier.height(10.dp))
                                             Surface(
                                                 onClick = { showPlayerMenu = true },
                                                 shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f),
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                color =
+                                                    if (glass) {
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.62f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
+                                                    },
+                                                contentColor =
+                                                    if (glass) {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                                    },
+                                                border =
+                                                    if (glass) {
+                                                        BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+                                                    } else {
+                                                        null
+                                                    },
                                                 modifier = Modifier.align(Alignment.CenterHorizontally),
                                             ) {
                                                 Text(

@@ -180,7 +180,13 @@ fun MiniPlayer(
     val effectiveSeedColor = artworkSeedColor ?: baseSeedColor
     val gradientColors = remember(effectiveSeedColor) { getGradientColors(effectiveSeedColor) }
 
-    val backgroundColor = if (useSolidBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
+    val liquidGlass = Settings.shared.enableLiquidGlass
+    val backgroundColor =
+        when {
+            useSolidBlack -> Color.Black
+            liquidGlass -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.66f)
+            else -> MaterialTheme.colorScheme.surfaceContainer
+        }
     val contentColor = if (useSolidBlack || useBlur || useGradient) Color.White else MaterialTheme.colorScheme.onSurface
     val secondaryContentColor = if (useBlur) contentColor else contentColor.copy(alpha = 0.7f)
     val buttonBorderColor = contentColor.copy(alpha = 0.25f)
@@ -245,12 +251,17 @@ fun MiniPlayer(
                 },
         onClick = onExpand,
         cornerRadius = cornerRadius,
-        elevation = 8.dp,
+        elevation = if (liquidGlass) 12.dp else 8.dp,
         color = backgroundColor,
         border =
             BorderStroke(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                color =
+                    if (liquidGlass) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                    } else {
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    },
             ),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

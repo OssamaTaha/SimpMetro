@@ -827,6 +827,7 @@ fun StorageSettingsScreen(
                                             storageLimitGb = smartDownloadStorageLimitGb,
                                             wifiOnly = smartDownloadWifiOnly,
                                             chargingOnly = smartDownloadChargingOnly,
+                                            replaceExisting = true,
                                         )
                                         SmartDownloadWorker.triggerImmediate(
                                             context,
@@ -859,6 +860,7 @@ fun StorageSettingsScreen(
                                             storageLimitGb = limitGb,
                                             wifiOnly = smartDownloadWifiOnly,
                                             chargingOnly = smartDownloadChargingOnly,
+                                            replaceExisting = true,
                                         )
                                         SmartDownloadWorker.triggerImmediate(
                                             context,
@@ -887,6 +889,7 @@ fun StorageSettingsScreen(
                                             storageLimitGb = smartDownloadStorageLimitGb,
                                             wifiOnly = smartDownloadWifiOnly,
                                             chargingOnly = smartDownloadChargingOnly,
+                                            replaceExisting = true,
                                         )
                                         SmartDownloadWorker.triggerImmediate(
                                             context,
@@ -927,6 +930,7 @@ fun StorageSettingsScreen(
                                             storageLimitGb = smartDownloadStorageLimitGb,
                                             wifiOnly = wifiOnly,
                                             chargingOnly = smartDownloadChargingOnly,
+                                            replaceExisting = true,
                                         )
                                     },
                                 ),
@@ -948,6 +952,7 @@ fun StorageSettingsScreen(
                                             storageLimitGb = smartDownloadStorageLimitGb,
                                             wifiOnly = smartDownloadWifiOnly,
                                             chargingOnly = chargingOnly,
+                                            replaceExisting = true,
                                         )
                                     },
                                 ),

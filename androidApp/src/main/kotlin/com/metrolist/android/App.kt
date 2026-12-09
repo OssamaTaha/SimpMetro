@@ -51,6 +51,7 @@ import com.metrolist.android.utils.SentryManager
 import com.metrolist.android.utils.createAppImageLoader
 import com.metrolist.android.utils.isAndroidTv
 import com.metrolist.android.widget.ExpressiveWidgetReceiver
+import com.metrolist.android.widget.ListeningInsightsWidgetReceiver
 import com.metrolist.android.widget.MetrolistWidgetManager
 import com.metrolist.android.widget.MusicWidgetReceiver
 import com.metrolist.android.widget.PlaylistWidgetReceiver
@@ -231,6 +232,7 @@ class App :
             PlaylistWidgetReceiver::class.java,
             TurntableWidgetReceiver::class.java,
             RecognizerWidgetReceiver::class.java,
+            ListeningInsightsWidgetReceiver::class.java,
         ).forEach { receiver ->
             val component = ComponentName(this, receiver)
             val ids = manager.getAppWidgetIds(component)

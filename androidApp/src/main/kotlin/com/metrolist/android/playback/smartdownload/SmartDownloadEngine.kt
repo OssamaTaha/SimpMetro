@@ -1,8 +1,10 @@
 package com.metrolist.android.playback.smartdownload
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -12,6 +14,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.metrolist.android.App
+import com.metrolist.android.R
 import com.metrolist.android.playback.AudioCacheManager
 import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.shared.constants.PlaylistSortType
@@ -312,25 +316,24 @@ class SmartDownloadWorker(
     appContext: Context,
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        runCatching { (applicationContext as? App)?.startup?.await() }
+        val songDownloadManager = GlobalContext.getOrNull()?.getOrNull<SongDownloadManager>()
+        return buildForegroundInfo(songDownloadManager)
+    }
+
     override suspend fun doWork(): Result =
         withContext(Dispatchers.IO) {
             try {
-                val koin = GlobalContext.get()
+                runCatching { (applicationContext as? App)?.startup?.await() }
+                val koin = GlobalContext.getOrNull() ?: return@withContext Result.retry()
                 val database = koin.get<MusicDatabase>()
                 val songDownloadManager = koin.get<SongDownloadManager>()
-                runCatching {
-                    val notification = songDownloadManager.aggregateNotification()
-                    val foregroundInfo =
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            ForegroundInfo(
-                                SongDownloadManager.NOTIFICATION_ID,
-                                notification,
-                                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-                            )
-                        } else {
-                            ForegroundInfo(SongDownloadManager.NOTIFICATION_ID, notification)
-                        }
-                    setForeground(foregroundInfo)
+                val isImmediate = inputData.getBoolean(KEY_IMMEDIATE, false)
+                if (isImmediate && isProcessInForeground()) {
+                    runCatching {
+                        setForeground(buildForegroundInfo(songDownloadManager))
+                    }
                 }
                 val engine = SmartDownloadEngine(database, songDownloadManager)
 
@@ -344,11 +347,42 @@ class SmartDownloadWorker(
             }
         }
 
+    private fun buildForegroundInfo(songDownloadManager: SongDownloadManager?): ForegroundInfo {
+        val notification =
+            songDownloadManager?.aggregateNotification()
+                ?: NotificationCompat
+                    .Builder(applicationContext, SongDownloadManager.CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(applicationContext.getString(R.string.download_notification_title))
+                    .setOnlyAlertOnce(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                SongDownloadManager.NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            ForegroundInfo(SongDownloadManager.NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun isProcessInForeground(): Boolean =
+        runCatching {
+            val activityManager = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            activityManager?.runningAppProcesses?.any {
+                it.pid == android.os.Process.myPid() &&
+                    it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+            } == true
+        }.getOrDefault(false)
+
     companion object {
         const val WORK_NAME_PERIODIC = "metrolist_smart_download_periodic"
         const val WORK_NAME_IMMEDIATE = "metrolist_smart_download_immediate"
         const val KEY_QUOTA = "quota"
         const val KEY_STORAGE_LIMIT_GB = "storage_limit_gb"
+        const val KEY_IMMEDIATE = "immediate"
 
         fun schedule(
             context: Context,
@@ -356,6 +390,7 @@ class SmartDownloadWorker(
             storageLimitGb: Int = 2,
             wifiOnly: Boolean = true,
             chargingOnly: Boolean = false,
+            replaceExisting: Boolean = false,
         ) {
             val constraints =
                 Constraints
@@ -378,7 +413,7 @@ class SmartDownloadWorker(
 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME_PERIODIC,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                if (replaceExisting) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
                 request,
             )
         }
@@ -395,6 +430,7 @@ class SmartDownloadWorker(
                         androidx.work.workDataOf(
                             KEY_QUOTA to quota,
                             KEY_STORAGE_LIMIT_GB to storageLimitGb,
+                            KEY_IMMEDIATE to true,
                         ),
                     ).build()
             WorkManager.getInstance(context).enqueueUniqueWork(

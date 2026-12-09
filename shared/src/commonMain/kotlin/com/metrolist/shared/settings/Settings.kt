@@ -1202,7 +1202,7 @@ class Settings(
         val entries =
             backup.entries
                 .filterNot {
-                    it.key in excludedKeys || it.key in retiredPortableSettingTypes
+                    it.key in excludedKeys || it.key in retiredPortableSettingTypes || it.key !in settingTypes
                 }.associateBy { it.key }
                 .toMutableMap()
         if ("keepScreenOnMode" !in entries) {
@@ -1259,8 +1259,11 @@ class Settings(
         val entries = backup.entries
         require(entries.map(PortableSetting::key).distinct().size == entries.size) { "Backup contains duplicate settings" }
         entries.forEach { entry ->
-            require((settingTypes[entry.key] ?: retiredPortableSettingTypes[entry.key]) == entry.type) {
-                "Invalid backup setting type for ${entry.key}"
+            val expectedType = settingTypes[entry.key] ?: retiredPortableSettingTypes[entry.key]
+            if (expectedType != null) {
+                require(expectedType == entry.type) {
+                    "Invalid backup setting type for ${entry.key}"
+                }
             }
             if (entry.key == ArtistNameAliasesJsonKey) ArtistNameAliases.deserialize(entry.value)
             require(entry.isValidValue()) { "Invalid backup setting value for ${entry.key}" }
@@ -1552,6 +1555,11 @@ internal val retiredPortableSettingTypes =
         "sideMenuWelcomeSeen" to SettingType.BOOLEAN,
         "androidMiniPlayerVisible" to SettingType.BOOLEAN,
         "enableGoogleCast" to SettingType.BOOLEAN,
+        "crossfade_dj_mode" to SettingType.BOOLEAN,
+        "crossfade_skip_album" to SettingType.BOOLEAN,
+        "custom_theme_color_hex" to SettingType.STRING,
+        "keep_youtube_playlist_offline" to SettingType.BOOLEAN,
+        "backup_downloaded" to SettingType.BOOLEAN,
     )
 
 private fun PortableSetting.isValidValue(): Boolean =

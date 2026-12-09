@@ -90,11 +90,9 @@ class DownloadService : Service() {
             drainJob =
                 serviceScope.launch {
                     (application as App).startup.await()
-                    manager.resetInterruptedDownloads()
                     var completedStartId = 0
                     do {
-                        while (isActive && manager.processNext()) {
-                        }
+                        manager.drainQueue(resetInterrupted = true)
                     } while (
                         synchronized(drainLock) {
                             if (drainRequested) {
@@ -107,7 +105,6 @@ class DownloadService : Service() {
                             }
                         }
                     )
-                    manager.flushQueue()
                     if (!manager.hasRunnableDownloads()) {
                         if (stopSelfResult(completedStartId)) {
                             ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)

@@ -46,6 +46,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -62,6 +66,8 @@ class SongDownloadManager(
 ) {
     private val activeDownloads = ConcurrentHashMap<String, DownloadTask>()
     private val queueLock = Any()
+    private val drainMutex = Mutex()
+    private val lyricsPrefetchSemaphore = Semaphore(2)
     private var cancellationRevision = 0L
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -174,10 +180,16 @@ class SongDownloadManager(
         withContext(Dispatchers.IO) {
             val enqueued = enqueueSongs(songs)
             if (enqueued.isEmpty()) return@withContext 0
+            drainQueue(resetInterrupted = false)
+            enqueued.size
+        }
+
+    internal suspend fun drainQueue(resetInterrupted: Boolean = false) =
+        drainMutex.withLock {
+            if (resetInterrupted) resetInterruptedDownloads()
             while (currentCoroutineContext().isActive && processNext()) {
             }
             flushQueue()
-            enqueued.size
         }
 
     private suspend fun enqueueSongs(songs: List<SongItem>): List<SongItem> {
@@ -324,16 +336,18 @@ class SongDownloadManager(
                     }
                     showAggregateNotification(force = true)
                 }
-                if (!task.control.isCancelled && !Settings.shared.offlineMode) {
+                if (!task.control.isCancelled && !Settings.shared.offlineMode && !Settings.shared.isDataSaverActive()) {
                     workerScope.launch {
-                        runCatching {
-                            org.koin.mp.KoinPlatform.getKoinOrNull()?.getOrNull<LyricsRepository>()?.getLyrics(
-                                videoId = song.id,
-                                title = song.title,
-                                artist = song.artists.joinToString(", ") { it.name },
-                                duration = song.duration?.times(1000L),
-                                album = song.album?.name,
-                            )
+                        lyricsPrefetchSemaphore.withPermit {
+                            runCatching {
+                                org.koin.mp.KoinPlatform.getKoinOrNull()?.getOrNull<LyricsRepository>()?.getLyrics(
+                                    videoId = song.id,
+                                    title = song.title,
+                                    artist = song.artists.joinToString(", ") { it.name },
+                                    duration = song.duration?.times(1000L),
+                                    album = song.album?.name,
+                                )
+                            }
                         }
                     }
                 }
@@ -478,13 +492,40 @@ class SongDownloadManager(
         }
 
     private fun writeQueue(requests: List<DownloadRequest>) {
-        requestState.value = requests
-        persistence.submit(requests)
-        updateCompletionNotification(requests)
-        if (isDownloadQueuePaused(requests)) {
+        val pruned = pruneQueueHistory(requests)
+        requestState.value = pruned
+        persistence.submit(pruned)
+        updateCompletionNotification(pruned)
+        if (isDownloadQueuePaused(pruned)) {
             notify(PAUSED_NOTIFICATION_ID, aggregateNotification())
         } else {
             NotificationManagerCompat.from(context).cancel(PAUSED_NOTIFICATION_ID)
+        }
+    }
+
+    private fun pruneQueueHistory(requests: List<DownloadRequest>): List<DownloadRequest> {
+        val keepCancelled = readTrackedPlaylistIds().isNotEmpty()
+        var completedKept = 0
+        val completedToKeep =
+            requests
+                .asSequence()
+                .filter { it.state == DownloadQueueState.COMPLETED }
+                .sortedByDescending { it.updatedAt }
+                .take(MAX_RETAINED_COMPLETED_REQUESTS)
+                .mapTo(mutableSetOf()) { it.song.id }
+        return requests.filter { request ->
+            when (request.state) {
+                DownloadQueueState.CANCELLED -> keepCancelled || activeDownloads.containsKey(request.song.id)
+                DownloadQueueState.COMPLETED -> {
+                    if (request.song.id in completedToKeep && completedKept < MAX_RETAINED_COMPLETED_REQUESTS) {
+                        completedKept++
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> true
+            }
         }
     }
 
@@ -640,6 +681,7 @@ class SongDownloadManager(
         private const val TAG = "SongDownloadManager"
         private const val NOTIFICATION_THROTTLE_MS = 750L
         private const val PROGRESS_UPDATE_THROTTLE_MS = 1_000L
+        private const val MAX_RETAINED_COMPLETED_REQUESTS = 30
         private var lastNotificationAt = 0L
     }
 }

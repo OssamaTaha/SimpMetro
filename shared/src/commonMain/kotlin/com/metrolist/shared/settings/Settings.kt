@@ -627,12 +627,13 @@ class Settings(
     var queueYouTubeHistoryWhenOffline by preference(true)
     var queuedYouTubeHistoryJson by preference(QueuedYouTubeHistoryJsonKey, "")
     var downloadQueueJson by preference(DownloadQueueJsonKey, "")
+    var pendingRestoredDownloadIds by blobPreference("pending_restored_download_ids")
     var defaultOpenTab by preference(DefaultOpenTabKey, "HOME")
     var showBottomNavHome by preference(ShowBottomNavHomeKey, true)
     var showBottomNavSearch by preference(ShowBottomNavSearchKey, true)
     var showBottomNavLibrary by preference(ShowBottomNavLibraryKey, true)
-    var showBottomNavDashboard by preference("show_bottom_nav_dashboard", false)
-    var showBottomNavSettings by preference(ShowBottomNavSettingsKey, false)
+    var showBottomNavDashboard by preference("show_bottom_nav_dashboard", true)
+    var showBottomNavSettings by preference(ShowBottomNavSettingsKey, true)
     var speedDialArtworkRefreshTimes by blobPreference(SpeedDialArtworkRefreshTimesKey)
     var speedDialSurprisePinned by preference(SpeedDialSurprisePinnedKey, false)
 
@@ -1471,6 +1472,7 @@ class Settings(
                     AutoBackupEnabledKey,
                     AutoBackupFrequencyKey,
                     AutoBackupLastSuccessEpochKey,
+                    "pending_restored_download_ids",
                 )
         private val backupExcludedKeys = nonPortableKeys - backupCredentialKeys
         private const val PORTABLE_SETTINGS_VERSION = 1

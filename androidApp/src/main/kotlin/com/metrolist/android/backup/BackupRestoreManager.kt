@@ -33,6 +33,7 @@ import com.metrolist.shared.backup.shouldConvertRestoredDatabase
 import com.metrolist.shared.backup.withLegacyArtistNameAliases
 import com.metrolist.shared.db.DATABASE_VERSION
 import com.metrolist.shared.db.MusicDatabase
+import com.metrolist.shared.db.entities.KIND_DOWNLOAD
 import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.db.getDatabaseBuilder
 import com.metrolist.shared.discord.DiscordTokenStore
@@ -461,7 +462,7 @@ class BackupRestoreManager(
         }
     }
 
-    internal fun verifyRestoredDatabaseOpens(): List<SongItem> = verifyRestoredDatabaseOpens(context)
+    internal fun verifyRestoredDatabaseOpens(): List<SongItem> = verifyRestoredDatabaseOpens(context).likedSongs
 
     private suspend fun scheduleRestart() =
         withContext(Dispatchers.Main) {
@@ -534,17 +535,39 @@ class BackupRestoreManager(
         val settings: PortableSettings?,
     )
 
+    private data class VerifiedRestoredDatabase(
+        val likedSongs: List<SongItem>,
+        val missingDownloadIds: List<String>,
+    )
+
     companion object {
-        private fun verifyRestoredDatabaseOpens(context: Context): List<SongItem> {
+        private fun verifyRestoredDatabaseOpens(context: Context): VerifiedRestoredDatabase {
             val restored = getDatabaseBuilder(context).build()
             return try {
                 runBlocking {
                     restored.dao().eventCount().first()
-                    restored
-                        .dao()
-                        .likedSongsByCreateDateAsc()
-                        .first()
-                        .map { it.toSongItem() }
+                    val likedSongs =
+                        restored
+                            .dao()
+                            .likedSongsByCreateDateAsc()
+                            .first()
+                            .map { it.toSongItem() }
+                    val downloadsDir = File(context.filesDir, "downloads")
+                    val missingDownloadIds =
+                        restored
+                            .dao()
+                            .cachedAudioByLastAccessed(KIND_DOWNLOAD)
+                            .mapNotNull { entry ->
+                                val path = entry.filePath
+                                val exists =
+                                    if (path.startsWith("content://")) {
+                                        true
+                                    } else {
+                                        File(path).isFile || File(downloadsDir, File(path).name).isFile
+                                    }
+                                if (exists) null else entry.songId
+                            }.distinct()
+                    VerifiedRestoredDatabase(likedSongs = likedSongs, missingDownloadIds = missingDownloadIds)
                 }
             } finally {
                 restored.close()
@@ -567,16 +590,22 @@ class BackupRestoreManager(
                 exportSettings = { json.encodeToString(Settings.shared.exportBackupSettings()) },
                 restoreSettings = { Settings.shared.restoreBackupSettingsSnapshot(json.decodeFromString(it)) },
             ) {
-                val likedSongs =
+                val restoredCheck =
                     if (request.hasDatabase) {
                         verifyRestoredDatabaseOpens(context)
                     } else {
-                        emptyList()
+                        null
                     }
                 if (request.settings == null) ArtistNameAliases.restore(emptyMap())
                 request.settings?.let(Settings.shared::importBackupSettings)
-                if (request.hasDatabase) {
-                    Settings.shared.restoreDatabaseLikes(likedSongs, request.settings?.entries?.mapTo(mutableSetOf()) { it.key })
+                if (request.hasDatabase && restoredCheck != null) {
+                    Settings.shared.restoreDatabaseLikes(
+                        restoredCheck.likedSongs,
+                        request.settings?.entries?.mapTo(mutableSetOf()) { it.key },
+                    )
+                    Settings.shared.pendingRestoredDownloadIds = restoredCheck.missingDownloadIds.joinToString(",")
+                } else {
+                    Settings.shared.pendingRestoredDownloadIds = ""
                 }
                 Settings.shared.flush()
             }

@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,9 @@ import com.metrolist.shared.generated.resources.smart_downloads_sync_now
 import com.metrolist.shared.generated.resources.smart_downloads_syncing
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -117,6 +121,16 @@ fun DownloadsScreen(onNavigateBack: () -> Unit) {
         WorkManager.getInstance(context).getWorkInfosByTagFlow(SmartDownloadWorker::class.java.name)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     val isSyncing = remember(workInfos) { workInfos.any { it.state == androidx.work.WorkInfo.State.RUNNING } }
+    val scope = rememberCoroutineScope()
+    var pendingRestoredIds by remember {
+        mutableStateOf(
+            Settings.shared.pendingRestoredDownloadIds
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() },
+        )
+    }
+    var queueingRestoredBatch by remember { mutableStateOf(false) }
 
     SettingsSubScreen(
         title = stringResource(Res.string.downloads),
@@ -141,6 +155,70 @@ fun DownloadsScreen(onNavigateBack: () -> Unit) {
         },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            if (pendingRestoredIds.isNotEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Restored backup downloads",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Text(
+                            text = "${pendingRestoredIds.size} downloaded songs from your backup aren't on this device yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                enabled = !queueingRestoredBatch,
+                                onClick = {
+                                    queueingRestoredBatch = true
+                                    scope.launch {
+                                        val batchIds = pendingRestoredIds.take(25)
+                                        val batchSongs =
+                                            withContext(Dispatchers.IO) {
+                                                batchIds.mapNotNull { id ->
+                                                    database.dao().getSongById(id)?.toSongItem()
+                                                }
+                                            }
+                                        if (batchSongs.isNotEmpty()) {
+                                            manager.downloadAll(batchSongs)
+                                        }
+                                        val remaining = pendingRestoredIds.drop(batchIds.size)
+                                        pendingRestoredIds = remaining
+                                        Settings.shared.pendingRestoredDownloadIds = remaining.joinToString(",")
+                                        queueingRestoredBatch = false
+                                    }
+                                },
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text("Re-download (25 at a time)")
+                            }
+                            TextButton(
+                                enabled = !queueingRestoredBatch,
+                                onClick = {
+                                    pendingRestoredIds = emptyList()
+                                    Settings.shared.pendingRestoredDownloadIds = ""
+                                },
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text("Dismiss")
+                            }
+                        }
+                    }
+                }
+            }
             if (Settings.shared.smartDownloadEnabled) {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

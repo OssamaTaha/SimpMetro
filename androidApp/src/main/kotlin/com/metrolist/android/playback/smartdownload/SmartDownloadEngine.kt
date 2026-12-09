@@ -67,7 +67,7 @@ class SmartDownloadEngine(
             val smartIds = readSmartIds()
             if (smartIds.isEmpty()) return@withContext 0
 
-            val audioCacheManager = GlobalContext.get().getOrNull<AudioCacheManager>()
+            val audioCacheManager = GlobalContext.getOrNull()?.getOrNull<AudioCacheManager>()
             val inFlightIds = songDownloadManager.activeQueuedSongIds()
             val activeSmartIds =
                 if (audioCacheManager != null) {
@@ -87,9 +87,12 @@ class SmartDownloadEngine(
 
             if (audioCacheManager != null) {
                 val maxAllowedBytes = maxStorageLimitGb.toLong() * 1024L * 1024L * 1024L
-                while (audioCacheManager.getDownloadSizeBytes() > maxAllowedBytes && activeSmartIds.isNotEmpty()) {
+                var currentDownloadBytes = audioCacheManager.getDownloadSizeBytes()
+                while (currentDownloadBytes > maxAllowedBytes && activeSmartIds.isNotEmpty()) {
                     val oldestId = activeSmartIds.removeAt(0)
                     toDelete.add(oldestId)
+                    val trackBytes = database.dao().cachedAudio(oldestId)?.fileSize?.takeIf { it > 0L } ?: ESTIMATED_BYTES_PER_TRACK
+                    currentDownloadBytes = (currentDownloadBytes - trackBytes).coerceAtLeast(0L)
                 }
             }
 
@@ -214,7 +217,7 @@ class SmartDownloadEngine(
             pruneToQuota(quota = quota, maxStorageLimitGb = maxStorageLimitGb)
 
             var remainingBudgetSlots = MAX_BATCH_PER_SYNC
-            val audioCacheManager = GlobalContext.get().getOrNull<AudioCacheManager>()
+            val audioCacheManager = GlobalContext.getOrNull()?.getOrNull<AudioCacheManager>()
             if (audioCacheManager != null) {
                 val currentDownloadSizeBytes = audioCacheManager.getDownloadSizeBytes()
                 val maxAllowedBytes = maxStorageLimitGb.toLong() * 1024L * 1024L * 1024L
@@ -281,7 +284,7 @@ class SmartDownloadEngine(
 
             val remainingQuotaSlots =
                 if (quota <= 0) {
-                    minOf(unDownloadedAll.size, remainingBudgetSlots)
+                    minOf(unDownloadedAll.size, MAX_BATCH_PER_SYNC, remainingBudgetSlots)
                 } else {
                     (quota - smartIds.size).coerceIn(0, minOf(MAX_BATCH_PER_SYNC, remainingBudgetSlots))
                 }
@@ -329,17 +332,15 @@ class SmartDownloadWorker(
                 val koin = GlobalContext.getOrNull() ?: return@withContext Result.retry()
                 val database = koin.get<MusicDatabase>()
                 val songDownloadManager = koin.get<SongDownloadManager>()
-                val isImmediate = inputData.getBoolean(KEY_IMMEDIATE, false)
-                if (isImmediate && isProcessInForeground()) {
-                    runCatching {
-                        setForeground(buildForegroundInfo(songDownloadManager))
-                    }
-                }
                 val engine = SmartDownloadEngine(database, songDownloadManager)
 
                 val quota = inputData.getInt(KEY_QUOTA, Settings.shared.smartDownloadQuota)
                 val storageLimitGb = inputData.getInt(KEY_STORAGE_LIMIT_GB, Settings.shared.smartDownloadStorageLimitGb)
-                engine.sync(quota = quota, maxStorageLimitGb = storageLimitGb, runInWorker = true)
+                engine.sync(
+                    quota = quota,
+                    maxStorageLimitGb = storageLimitGb,
+                    runInWorker = !isProcessInForeground(),
+                )
                 Result.success()
             } catch (e: Exception) {
                 Timber.e(e, "SmartDownloadWorker encountered error during sync")

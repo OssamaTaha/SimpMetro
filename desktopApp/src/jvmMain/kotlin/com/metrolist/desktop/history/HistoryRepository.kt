@@ -378,9 +378,11 @@ object HistoryRepository {
 
     suspend fun syncFromYouTubeHistory(): Boolean {
         initialize()
-        return database.syncYouTubeHistory { text, now, language ->
-            parseHistoryDate(text, now, Locale.forLanguageTag(language))
-        }
+        return database.syncYouTubeHistory(
+            parseDate = { text, now, language ->
+                parseHistoryDate(text, now, Locale.forLanguageTag(language))
+            },
+        )
     }
 
     @Synchronized fun clearQueuedScrobbles() {

@@ -132,13 +132,19 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             }
         }
         group("audio", stringResource(Res.string.general)) {
+            val dataSaverActive = settings.isDataSaverActive()
             choice(
                 id = "audioQuality",
                 title = stringResource(Res.string.audio_quality),
                 valueLabel = audioQualityChoices.firstOrNull { it.id == settings.audioQuality }?.label,
                 choices = audioQualityChoices,
                 selectedChoiceId = settings.audioQuality,
-                description = stringResource(Res.string.settings_audio_quality_summary),
+                description =
+                    if (dataSaverActive) {
+                        "${stringResource(Res.string.settings_audio_quality_summary)} (Overridden to Low by Data Saver)"
+                    } else {
+                        stringResource(Res.string.settings_audio_quality_summary)
+                    },
             ) {
                 settings.audioQuality = it
                 host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
@@ -184,7 +190,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                                     if (draftCategories.isEmpty()) {
                                         "None selected"
                                     } else {
-                                        SponsorBlockCategory.entries
+                                        SponsorBlockCategory.skipEntries
                                             .filter { it.apiValue in draftCategories }
                                             .joinToString(", ") { it.displayName }
                                     },
@@ -199,7 +205,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                             title = { Text("SponsorBlock Categories") },
                             text = {
                                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                                    SponsorBlockCategory.entries.forEach { category ->
+                                    SponsorBlockCategory.skipEntries.forEach { category ->
                                         val isChecked = category.apiValue in draftCategories
                                         Row(
                                             modifier =
@@ -449,26 +455,6 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 enabled = settings.crossfadeEnabled,
             ) {
                 settings.crossfadeGapless = it
-                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
-            }
-            switch(
-                id = "crossfadeDjMode",
-                title = "AutoMix (DJ Crossfade)",
-                description = "Smart loudness-aware chorus & intro transitions between tracks",
-                checked = settings.crossfadeDjMode,
-                enabled = settings.crossfadeEnabled,
-            ) {
-                settings.crossfadeDjMode = it
-                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
-            }
-            switch(
-                id = "crossfadeSkipAlbum",
-                title = "Skip crossfade within album",
-                description = "Preserve continuous transitions between consecutive tracks on the same album",
-                checked = settings.crossfadeSkipAlbum,
-                enabled = settings.crossfadeEnabled,
-            ) {
-                settings.crossfadeSkipAlbum = it
                 host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
             }
         }

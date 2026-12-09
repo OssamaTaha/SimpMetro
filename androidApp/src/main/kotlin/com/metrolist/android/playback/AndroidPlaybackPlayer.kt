@@ -87,6 +87,8 @@ interface AndroidPlaybackPlayer {
 
     fun setSleepTimerGain(gain: Float)
 
+    fun setSleepTimerFading(fading: Boolean) {}
+
     fun applyAudioPreferences()
 
     fun setTransitionVolume(level: Float)

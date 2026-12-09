@@ -1,11 +1,15 @@
 package com.metrolist.shared.db
 
 import com.metrolist.shared.state.GlobalInnerTube
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.Month
+import java.time.MonthDay
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
+import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -115,17 +119,62 @@ fun parseHistoryDate(
                 }
             Triple(start, end, unit)
         } else {
-            val month =
-                sequenceOf(historyYearMonthPattern(locale), "MMMM uuuu", "LLLL uuuu")
-                    .mapNotNull { pattern ->
-                        runCatching {
-                            YearMonth.parse(
-                                monthText,
-                                DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern).toFormatter(locale),
-                            )
-                        }.getOrNull()
-                    }.firstOrNull() ?: return null
-            Triple(month.atDay(1), month.atEndOfMonth(), HistoryDateUnit.MONTH)
+            val weekday =
+                DayOfWeek.entries.firstOrNull { dow ->
+                    normalize(dow.getDisplayName(TextStyle.FULL, locale)) == text ||
+                        normalize(dow.getDisplayName(TextStyle.FULL_STANDALONE, locale)) == text ||
+                        normalize(dow.getDisplayName(TextStyle.SHORT, locale)) == text ||
+                        normalize(dow.getDisplayName(TextStyle.SHORT_STANDALONE, locale)) == text
+                }
+            if (weekday != null) {
+                val dayDate = today.with(TemporalAdjusters.previous(weekday))
+                Triple(dayDate, dayDate, HistoryDateUnit.DAY)
+            } else {
+                val yearMonth =
+                    sequenceOf(historyYearMonthPattern(locale), "MMMM uuuu", "LLLL uuuu", "MMM uuuu")
+                        .mapNotNull { pattern ->
+                            runCatching {
+                                YearMonth.parse(
+                                    monthText,
+                                    DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern).toFormatter(locale),
+                                )
+                            }.getOrNull()
+                        }.firstOrNull()
+                if (yearMonth != null) {
+                    Triple(yearMonth.atDay(1), yearMonth.atEndOfMonth(), HistoryDateUnit.MONTH)
+                } else {
+                    val monthOnly =
+                        Month.entries.firstOrNull { m ->
+                            normalize(m.getDisplayName(TextStyle.FULL, locale)) == text ||
+                                normalize(m.getDisplayName(TextStyle.FULL_STANDALONE, locale)) == text
+                        }
+                    if (monthOnly != null) {
+                        val ym = YearMonth.of(if (monthOnly.value > today.monthValue) today.year - 1 else today.year, monthOnly)
+                        Triple(ym.atDay(1), ym.atEndOfMonth(), HistoryDateUnit.MONTH)
+                    } else {
+                        val monthDay =
+                            sequenceOf("MMMM d", "MMM d", "d MMMM", "d MMM")
+                                .mapNotNull { pattern ->
+                                    runCatching {
+                                        MonthDay.parse(
+                                            monthText,
+                                            DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern).toFormatter(locale),
+                                        )
+                                    }.getOrNull()
+                                }.firstOrNull() ?: return null
+                        val candidateYear =
+                            if (monthDay.monthValue > today.monthValue ||
+                                (monthDay.monthValue == today.monthValue && monthDay.dayOfMonth > today.dayOfMonth)
+                            ) {
+                                today.year - 1
+                            } else {
+                                today.year
+                            }
+                        val dayDate = monthDay.atYear(candidateYear)
+                        Triple(dayDate, dayDate, HistoryDateUnit.DAY)
+                    }
+                }
+            }
         }
     val startMs = start.atStartOfDay(zone).toInstant().toEpochMilli()
     if (startMs !in 1..now) return null

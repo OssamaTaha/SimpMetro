@@ -17,7 +17,7 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
             }
 
             SettingsPageId.PLAYER -> {
-                listOf("audio", "sound", "video", "cast", "queue", "device")
+                listOf("offlineAndDataSaver", "audio", "sound", "video", "cast", "queue", "device")
             }
 
             SettingsPageId.LYRICS -> {
@@ -55,6 +55,7 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                 SettingsPageId.APPEARANCE to "theme" -> {
                     listOf(
                         "themeMode",
+                        "autoPureBlack",
                         "enableLiquidGlass",
                         "matugen",
                         "materialYou",
@@ -72,6 +73,10 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                         "showHomeTab",
                         "showSearchTab",
                         "showLibraryTab",
+                        "showDashboardTab",
+                        "showSettingsTab",
+                        "floatingNavigation",
+                        "floatingTopBar",
                         "slimNavigation",
                         "forceBottomNavBar",
                         "voiceSearch",

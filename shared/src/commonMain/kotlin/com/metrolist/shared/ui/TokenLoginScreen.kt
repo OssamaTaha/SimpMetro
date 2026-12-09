@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.innertubex.models.AccountInfo
 import com.metrolist.shared.auth.AuthManager
 import com.metrolist.shared.auth.hasSupportedYouTubeAuthCookie
+import com.metrolist.shared.auth.selectionDataSyncId
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.dismiss
@@ -543,12 +544,29 @@ fun TokenLoginScreen(
                                     resultIsError = false
                                     scope.launch {
                                         try {
+                                            val resolvedDataSyncId =
+                                                if (credentials.dataSyncId.isBlank()) {
+                                                    withTimeoutOrNull(8_000L) {
+                                                        val accounts =
+                                                            authManager.fetchAccounts(
+                                                                cookie = credentials.cookie,
+                                                                visitorData = credentials.visitorData,
+                                                                dataSyncId = "",
+                                                                authUser = credentials.authUser,
+                                                            )
+                                                        accounts.singleOrNull()?.selectionDataSyncId("")
+                                                            ?: accounts.firstOrNull { it.isSelected }?.selectionDataSyncId("")
+                                                            ?: ""
+                                                    }.orEmpty()
+                                                } else {
+                                                    credentials.dataSyncId
+                                                }
                                             val validated =
                                                 withTimeoutOrNull(10_000L) {
                                                     authManager.validateAndSaveCredentials(
                                                         cookie = credentials.cookie,
                                                         visitorData = credentials.visitorData,
-                                                        dataSyncId = credentials.dataSyncId,
+                                                        dataSyncId = resolvedDataSyncId,
                                                         authUser = credentials.authUser,
                                                     )
                                                 } == true

@@ -133,7 +133,8 @@ internal class HistorySyncIndex(
             val previous = tokens[token]
             if (previous == null || (previous.playTimeMs != null && row.playTimeMs == null) || previous.id == row.id) tokens[token] = row
         }
-        if (row.source == "YOUTUBE") {
+        val isRemote = row.source == "YOUTUBE"
+        if (isRemote || row.remoteFeedbackToken == null) {
             val key = row.songId to row.playedAt.historyDay()
             days.getOrPut(key) { mutableMapOf() }[row.id] = row
         }
@@ -238,18 +239,20 @@ internal expect fun parseYouTubeHistoryDate(
 
 suspend fun MusicDatabase.syncYouTubeHistory(
     parseDate: (String, Long, String) -> RemoteHistoryDate? = ::parseYouTubeHistoryDate,
-): Boolean = syncYouTubeHistory(GlobalYouTubeRepository.instance, parseDate)
+    force: Boolean = false,
+): Boolean = syncYouTubeHistory(GlobalYouTubeRepository.instance, parseDate, force)
 
 internal suspend fun MusicDatabase.syncYouTubeHistory(
     repository: YouTubeRepository,
     parseDate: (String, Long, String) -> RemoteHistoryDate? = ::parseYouTubeHistoryDate,
+    force: Boolean = false,
 ): Boolean =
     historySyncMutex.withLock {
         if (!repository.isHistorySyncEnabled()) return@withLock false
         val session = repository.playbackTrackingSession()
         val accountKey = repository.playbackReportingAccountKey(session) ?: return@withLock false
         val now = Clock.System.now().toEpochMilliseconds()
-        if (lastHistorySyncDatabase === this && lastHistorySyncSession?.snapshot == session.snapshot &&
+        if (!force && lastHistorySyncDatabase === this && lastHistorySyncSession?.snapshot == session.snapshot &&
             now - lastHistorySyncMs < 5 * 60_000L
         ) {
             return@withLock false
@@ -265,9 +268,12 @@ internal suspend fun MusicDatabase.syncYouTubeHistory(
         // Unseen occurrences on a failed continuation can still own the tokens or bucket matches.
         if (!result.complete) return@withLock false
         val dates = mutableMapOf<String, RemoteHistoryDate?>()
+        var lastValidDate: RemoteHistoryDate? = null
         val entries =
             result.entries.map { entry ->
-                entry to dates.getOrPut(entry.playedText) { parseDate(entry.playedText, now, session.snapshot.locale.hl) }
+                val parsed = dates.getOrPut(entry.playedText) { parseDate(entry.playedText, now, session.snapshot.locale.hl) }
+                if (parsed != null) lastValidDate = parsed
+                entry to (parsed ?: lastValidDate)
             }
         val changed =
             withDatabaseTransaction {
@@ -300,8 +306,21 @@ internal suspend fun MusicDatabase.applyYouTubeHistoryEntry(
     val token = entry.feedbackToken?.takeIf(String::isNotBlank)
     val existing = rows.match(token, entry.song.id, date.startMs, remoteOrder)
     if (existing != null) {
-        if (existing.source != "YOUTUBE") return false
         val refreshedToken = token ?: existing.remoteFeedbackToken
+        if (existing.source != "YOUTUBE") {
+            if (existing.source == "LOCAL" && existing.remoteFeedbackToken == null && refreshedToken != null) {
+                if (dao().eventIdForToken(refreshedToken)?.let { it != existing.id } == true ||
+                    dao().snapshotEventIdForToken(refreshedToken)?.let { it != existing.id } == true
+                ) {
+                    return false
+                }
+                dao().updateHistoryEventToken(existing.id, refreshedToken)
+                dao().updateHistorySnapshotToken(existing.id, refreshedToken)
+                rows.add(existing.copy(remoteSynced = true, remoteAccountKey = accountKey, remoteFeedbackToken = refreshedToken))
+                return true
+            }
+            return false
+        }
         if (token != null && token != existing.remoteFeedbackToken &&
             (
                 dao().eventIdForToken(token)?.let { it != existing.id } == true ||

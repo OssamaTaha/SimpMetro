@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -633,11 +634,15 @@ fun PlaylistScreen(
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(errorMessage ?: stringResource(Res.string.error_unknown))
                     TextButton(
-                        onClick = { viewModel.loadPlaylist() },
+                        onClick = { viewModel.loadPlaylist(forceRefresh = true) },
                         shapes = ButtonDefaults.shapes(),
                     ) { Text(stringResource(Res.string.retry)) }
                 }
             } else {
+                PullToRefreshBox(
+                    isRefreshing = isLoading && playlistInfo != null,
+                    onRefresh = { viewModel.loadPlaylist(forceRefresh = true) },
+                ) {
                 PlaylistContent(
                     selectionActive = selection.active,
                     playlist = playlistInfo ?: preview,
@@ -839,6 +844,7 @@ fun PlaylistScreen(
                         )
                     },
                 )
+                }
             }
 
             if ((isLoading || (searchQuery.isNotBlank() && isLoadingMore)) && playlistInfo != null) {

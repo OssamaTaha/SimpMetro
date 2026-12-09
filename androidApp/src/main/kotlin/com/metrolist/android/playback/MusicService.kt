@@ -113,6 +113,7 @@ import com.metrolist.shared.playback.PlaybackRecoveryAction
 import com.metrolist.shared.playback.PlaybackRecoveryBudget
 import com.metrolist.shared.playback.PlaybackRecoveryPolicy
 import com.metrolist.shared.playback.PlaybackSeekSource
+import com.metrolist.shared.playback.isRecommendationGeneratedQueueSource
 import com.metrolist.shared.playback.QueuePlaybackRequest
 import com.metrolist.shared.playback.SleepTimerController
 import com.metrolist.shared.playback.TokenlessStreamRenewal
@@ -1046,6 +1047,12 @@ class MusicService :
                 duration = player.duration,
                 isPlaying = player.isPlaying,
                 enabled = snapshotFlow { Settings.shared.sponsorBlockEnabled },
+                categories =
+                    snapshotFlow {
+                        com.metrolist.shared.playback.sponsorblock.SponsorBlockCategory.parseConfigured(
+                            Settings.shared.sponsorBlockCategories,
+                        )
+                    },
                 canSeek = {
                     Settings.shared.sponsorBlockEnabled && !castManager.state.value.isConnected &&
                         !AndroidListenTogetherManager.isGuestPlaybackLocked && !AndroidDeviceConnect.manager.remote.isActive
@@ -1757,6 +1764,8 @@ class MusicService :
                 videoPlaybackEnabled = Settings.shared.musicVideoPlaybackEnabled,
                 isLocal = request.song.isLocal || request.song.id.startsWith("local_"),
                 isPodcast = request.song.isPodcast,
+                isRadioQueue = request.song.queueSourceTitle.isRecommendationGeneratedQueueSource(),
+                radioAudioOnly = Settings.shared.radioAudioOnly,
             )
         PlaybackEventLog.info(
             PlaybackEventKind.QUEUE,

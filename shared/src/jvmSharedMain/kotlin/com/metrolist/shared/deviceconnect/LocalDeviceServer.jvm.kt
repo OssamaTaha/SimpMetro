@@ -80,6 +80,11 @@ actual class LocalDeviceServer {
                                 call.respond(HttpStatusCode.Forbidden, "Forbidden")
                                 return@post
                             }
+                            val syncSecretHeader = call.request.headers["X-SimpMetro-Sync-Secret"]?.trim().orEmpty()
+                            if (!CrossDeviceSyncEngine.verifyIncomingSecret(syncSecretHeader)) {
+                                call.respond(HttpStatusCode.Unauthorized, "Invalid or missing sync key")
+                                return@post
+                            }
                             val incomingText = call.receiveText()
                             val db = CrossDeviceSyncEngine.localDatabaseProvider?.invoke()
                             if (db == null) {
@@ -94,6 +99,7 @@ actual class LocalDeviceServer {
                                     deviceId = Settings.shared.deviceConnectDeviceId,
                                     deviceName = Settings.shared.deviceConnectDeviceName,
                                     downloadedIds = downloaded,
+                                    includeAuth = CrossDeviceSyncEngine.verifyIncomingSecret(syncSecretHeader),
                                 )
                             call.respondText(responseText, ContentType.Application.Json)
                         }

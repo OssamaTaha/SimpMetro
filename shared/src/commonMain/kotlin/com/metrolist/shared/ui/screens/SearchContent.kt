@@ -96,6 +96,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.clearing_search_history
 import com.metrolist.shared.generated.resources.explicit
+import com.metrolist.shared.generated.resources.filter_library
 import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.retry
@@ -1039,6 +1040,7 @@ private fun SearchResultsList(
                         label = { filter ->
                             when (filter) {
                                 SearchFilter.SONG -> text.filterSongs
+                                SearchFilter.LIBRARY -> stringResource(Res.string.filter_library)
                                 SearchFilter.ALBUM -> text.filterAlbums
                                 SearchFilter.ARTIST -> text.filterArtists
                                 SearchFilter.FEATURED_PLAYLIST -> text.filterFeaturedPlaylists

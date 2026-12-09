@@ -54,6 +54,8 @@ import com.metrolist.innertubex.sabr.SabrVideoStream
 import com.metrolist.innertubex.sabr.findSabrProtocolException
 import com.metrolist.shared.deviceconnect.DcLocalPlaybackState
 import com.metrolist.shared.deviceconnect.DeviceConnectControllerClock
+import com.metrolist.shared.equalizer.AudioEffectsConfig
+import com.metrolist.shared.equalizer.AudioEffectsState
 import com.metrolist.shared.equalizer.AudioSpectrumMeter
 import com.metrolist.shared.equalizer.EqualizerProfiles
 import com.metrolist.shared.model.SongItem
@@ -973,10 +975,15 @@ class ExoPlaybackPlayer(
     init {
         scope.launch {
             snapshotFlow {
-                Triple(
+                val effectsConfig = AudioEffectsConfig.fromSettings(Settings.shared)
+                AudioEffectsState.update(effectsConfig)
+                listOf(
                     EqualizerProfiles.configuration,
-                    Settings.shared.skipSilence to Settings.shared.crossfadeEnabled,
-                    Settings.shared.audioNormalization to Settings.shared.loudnessLevel,
+                    Settings.shared.skipSilence,
+                    Settings.shared.crossfadeEnabled,
+                    Settings.shared.audioNormalization,
+                    Settings.shared.loudnessLevel,
+                    effectsConfig,
                 )
             }.combine(AudioSpectrumMeter.hasConsumers) { _, _ -> Unit }
                 .collect { applyAudioPreferences() }
@@ -2059,6 +2066,15 @@ class ExoPlaybackPlayer(
         applyPlaybackGains()
     }
 
+    @Volatile private var sleepTimerFading = false
+
+    override fun setSleepTimerFading(fading: Boolean) {
+        if (sleepTimerFading != fading) {
+            sleepTimerFading = fading
+            applyAudioPreferences()
+        }
+    }
+
     override fun setNextVolume(level: Float) {
         nextTransitionGain = (level / 100f).coerceIn(0f, 1f)
         applyPlaybackGains()
@@ -2101,6 +2117,8 @@ class ExoPlaybackPlayer(
                     pitch = parameters.pitch,
                     crossfade = Settings.shared.crossfadeEnabled,
                     meterActive = AudioSpectrumMeter.hasConsumers.value,
+                    effectsActive = AudioEffectsState.current.anyEnabled,
+                    sleepTimerFading = sleepTimerFading,
                     audioResourceAvailable = resource != null,
                     outputFailed = offloadFailed,
                 ).canOffload

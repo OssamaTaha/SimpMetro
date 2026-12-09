@@ -379,7 +379,8 @@ class YouTubePlaybackReporter internal constructor(
 
     private suspend fun consume(active: Session) {
         try {
-            val initial = active.initialTracking?.takeIf { active.clientName == YouTubeClient.WEB_REMIX.clientName && isFresh(it) }
+            val freshInitial = active.initialTracking?.takeIf { isFresh(it) }
+            val initial = freshInitial?.takeIf { active.clientName == YouTubeClient.WEB_REMIX.clientName }
             val tracking =
                 if (!isReportingEnabled(active)) {
                     Logger.i(REPORTING_TAG, "suppressed phase=tracking generation=${active.reportingGeneration}")
@@ -391,11 +392,11 @@ class YouTubePlaybackReporter internal constructor(
                                 videoId = active.videoId,
                                 clientPlaybackNonce = active.clientPlaybackNonce,
                                 playbackSession = active.playbackSession,
-                            )
+                            ) ?: freshInitial
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
-                            null
+                            freshInitial
                         }
                 }
             if (tracking != null) {
@@ -419,41 +420,46 @@ class YouTubePlaybackReporter internal constructor(
                     onPingResult(ping.result(active.clientPlaybackNonce, success = false))
                     continue
                 }
-                val success =
-                    try {
-                        when (ping) {
-                            is Ping.Start -> {
-                                repository
-                                    .registerPlayback(
-                                        playbackTrackingUrl = tracking?.playbackUrl ?: continue,
-                                        clientPlaybackNonce = active.clientPlaybackNonce,
-                                        currentMediaTime = WatchTimeSegments.formatSeconds(ping.currentMediaTimeMs),
-                                        format = lock.withLock { active.format },
-                                        playbackSession = active.playbackSession,
-                                    ).also { opened = it }
-                            }
+                var success = false
+                for (attempt in 0 until 2) {
+                    success =
+                        try {
+                            when (ping) {
+                                is Ping.Start -> {
+                                    repository
+                                        .registerPlayback(
+                                            playbackTrackingUrl = tracking?.playbackUrl ?: break,
+                                            clientPlaybackNonce = active.clientPlaybackNonce,
+                                            currentMediaTime = WatchTimeSegments.formatSeconds(ping.currentMediaTimeMs),
+                                            format = lock.withLock { active.format },
+                                            playbackSession = active.playbackSession,
+                                        ).also { opened = it }
+                                }
 
-                            is Ping.Watchtime -> {
-                                val watchtimeUrl = tracking?.watchtimeUrl
-                                opened && watchtimeUrl != null &&
-                                    repository.registerWatchtime(
-                                        watchtimeTrackingUrl = watchtimeUrl,
-                                        clientPlaybackNonce = active.clientPlaybackNonce,
-                                        startTimes = ping.segments.startSeconds,
-                                        endTimes = ping.segments.endSeconds,
-                                        currentMediaTime = WatchTimeSegments.formatSeconds(ping.currentMediaTimeMs),
-                                        realTime = WatchTimeSegments.formatSeconds(ping.realTimeMs),
-                                        final = ping.final,
-                                        format = lock.withLock { active.format },
-                                        playbackSession = active.playbackSession,
-                                    )
+                                is Ping.Watchtime -> {
+                                    val watchtimeUrl = tracking?.watchtimeUrl
+                                    opened && watchtimeUrl != null &&
+                                        repository.registerWatchtime(
+                                            watchtimeTrackingUrl = watchtimeUrl,
+                                            clientPlaybackNonce = active.clientPlaybackNonce,
+                                            startTimes = ping.segments.startSeconds,
+                                            endTimes = ping.segments.endSeconds,
+                                            currentMediaTime = WatchTimeSegments.formatSeconds(ping.currentMediaTimeMs),
+                                            realTime = WatchTimeSegments.formatSeconds(ping.realTimeMs),
+                                            final = ping.final,
+                                            format = lock.withLock { active.format },
+                                            playbackSession = active.playbackSession,
+                                        )
+                                }
                             }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            false
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        false
-                    }
+                    if (success || attempt == 1) break
+                    retryDelay(750L)
+                }
                 Logger.i(
                     REPORTING_TAG,
                     "${ping.logType()} outcome=${if (success) "success" else "failure"} generation=${active.reportingGeneration}",

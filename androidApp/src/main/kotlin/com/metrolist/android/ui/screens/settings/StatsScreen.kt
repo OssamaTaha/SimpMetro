@@ -58,6 +58,7 @@ import org.koin.androidx.compose.koinViewModel
 fun StatsScreen(
     onNavigateBack: (() -> Unit)? = null,
     onOpenDetail: (detail: String, period: String, dateRange: StatisticsDateRange?, mode: StatisticsPeriodMode) -> Unit,
+    onSearchSuggestion: ((String) -> Unit)? = null,
     viewModel: StatsViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
@@ -110,6 +111,7 @@ fun StatsScreen(
         onPlayItem = playItem,
         onItemMenu = openItemMenu,
         onNavigateBack = onNavigateBack,
+        onSearchSuggestion = onSearchSuggestion,
         topContentPadding = topPadding,
         bottomContentPadding = LocalMiniPlayerBottomInset.current,
     )

@@ -61,6 +61,12 @@ internal fun SettingsUiRegistryBuilder.registerPrivacySettings(host: SharedSetti
         tone = SettingsTone.CYAN,
     ) {
         group("history", stringResource(Res.string.history)) {
+            switch(
+                id = "ytmSync",
+                title = "Sync with YouTube Music",
+                description = "Sync play history and playback reporting with your signed-in YouTube Music account",
+                checked = settings.ytmSync,
+            ) { settings.ytmSync = it }
             switch("pauseListenHistory", stringResource(Res.string.pause_listen_history), checked = settings.pauseListenHistory) {
                 settings.pauseListenHistory = it
             }

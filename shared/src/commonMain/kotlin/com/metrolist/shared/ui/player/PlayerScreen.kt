@@ -226,6 +226,8 @@ import com.metrolist.shared.ui.components.vintageOnButtonColor
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.player.styles.SoundCloudWaveformSeekbar
+import com.metrolist.shared.ui.player.styles.SpotifyLyricsPreviewCard
 import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.navigation.blockInput
 import com.metrolist.shared.ui.theme.ComponentShapes
@@ -788,7 +790,17 @@ fun PlayerScreen(
     var canvasMinimalUi by rememberSaveable { mutableStateOf(false) }
     if (!isCanvasBackdropVisible || !allowArtworkExpansion) canvasMinimalUi = false
     val shouldFetchLyrics = playerContentState.isActive && (uiState.isLyricsVisible || uiState.isSubtitleActive)
-    val shouldLoadLyrics = shouldFetchLyrics || (playerContentState.isActive && (Settings.shared.showLyricsOnPlayer || canvasMinimalUi))
+    val shouldLoadLyrics =
+        shouldFetchLyrics ||
+            (
+                playerContentState.isActive &&
+                    (
+                        Settings.shared.showLyricsOnPlayer ||
+                            Settings.shared.liveLyricsCardEnabled ||
+                            Settings.shared.playerType == PlayerType.SPOTIFY ||
+                            canvasMinimalUi
+                    )
+            )
 
     LaunchedEffect(
         currentSong?.id,
@@ -2136,17 +2148,45 @@ fun PlayerScreen(
                                 ) {
                                     Column {
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        PlayerProgressSlider(
-                                            viewModel = viewModel,
-                                            duration = duration,
-                                            isPlaying = isPlaying,
-                                            textBackgroundColor = textBackgroundColor,
-                                            canSeek = !isListenTogetherGuest,
-                                            isCasting = castState.isConnected,
-                                            songId = currentSong?.id,
-                                            progressColor = textBackgroundColor.takeIf { playerType == PlayerType.CLASSIC },
-                                            isLive = uiState.isLive || playbackResource?.isLive == true,
-                                        )
+                                        val isLiveStream = uiState.isLive || playbackResource?.isLive == true
+                                        if ((Settings.shared.waveformSeekbarEnabled || playerType == PlayerType.SOUNDCLOUD) &&
+                                            !isLiveStream &&
+                                            currentSong != null
+                                        ) {
+                                            val scPosition by viewModel.currentPosition.collectWhilePlayerActive(
+                                                isPlayerContentVisible && isScreenVisible,
+                                            )
+                                            SoundCloudWaveformSeekbar(
+                                                songId = currentSong.id,
+                                                positionMs = scPosition,
+                                                durationMs = duration,
+                                                isPlaying = isPlaying,
+                                                playedColor =
+                                                    if (playerType == PlayerType.CLASSIC) {
+                                                        textBackgroundColor
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primary
+                                                    },
+                                                unplayedColor = textBackgroundColor.copy(alpha = 0.4f),
+                                                onSeek = { fraction ->
+                                                    if (!isListenTogetherGuest && duration > 0L) {
+                                                        viewModel.seekTo(fraction, duration, currentSong.id)
+                                                    }
+                                                },
+                                            )
+                                        } else {
+                                            PlayerProgressSlider(
+                                                viewModel = viewModel,
+                                                duration = duration,
+                                                isPlaying = isPlaying,
+                                                textBackgroundColor = textBackgroundColor,
+                                                canSeek = !isListenTogetherGuest,
+                                                isCasting = castState.isConnected,
+                                                songId = currentSong?.id,
+                                                progressColor = textBackgroundColor.takeIf { playerType == PlayerType.CLASSIC },
+                                                isLive = isLiveStream,
+                                            )
+                                        }
                                     }
                                 }
 
@@ -2284,6 +2324,53 @@ fun PlayerScreen(
                                                     )
                                                 }
                                             }
+                                        }
+
+                                        val speed by viewModel.playbackSpeed.collectAsState()
+                                        val dspChips =
+                                            buildList {
+                                                if (Settings.shared.equalizerEnabled) add("EQ")
+                                                if (Settings.shared.eightDAudioEnabled) add("8D")
+                                                if (Settings.shared.reverbEnabled) add("Reverb")
+                                                if (Settings.shared.delayEffectEnabled) add("Delay")
+                                                if (abs(speed - 1f) >= 0.01f) add("${((speed * 100f).toInt() / 100f)}x")
+                                            }
+                                        if (dspChips.isNotEmpty()) {
+                                            Spacer(Modifier.height(10.dp))
+                                            Surface(
+                                                onClick = { showPlayerMenu = true },
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f),
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                                            ) {
+                                                Text(
+                                                    text = dspChips.joinToString(" · "),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                                )
+                                            }
+                                        }
+
+                                        if ((Settings.shared.liveLyricsCardEnabled || playerType == PlayerType.SPOTIFY) &&
+                                            !uiState.isLyricsVisible &&
+                                            !uiState.isLyricsExpanded
+                                        ) {
+                                            val cardPos by viewModel.currentPosition.collectWhilePlayerActive(
+                                                isPlayerContentVisible && isScreenVisible,
+                                            )
+                                            val activeLyric =
+                                                remember(uiState.lyrics, cardPos, uiState.lyricsOffsetMs) {
+                                                    val effectivePos = cardPos + uiState.lyricsOffsetMs
+                                                    uiState.lyrics.lastOrNull { it.time <= effectivePos && it.text.isNotBlank() }?.text
+                                                        ?: uiState.lyrics.firstOrNull { it.text.isNotBlank() }?.text
+                                                }
+                                            Spacer(Modifier.height(12.dp))
+                                            SpotifyLyricsPreviewCard(
+                                                currentLyricLine = activeLyric,
+                                                onOpenLyrics = { viewModel.setLyricsVisible(true) },
+                                            )
                                         }
                                     }
                                 }

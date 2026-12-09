@@ -111,7 +111,7 @@ object GlobalYouTube {
         }
 
         innerTube.locale = YouTubeLocale(gl = resolvedGl, hl = resolvedHl)
-        innerTube.regionOverrideActive = true
+        innerTube.regionOverrideActive = (contentCountry != SYSTEM || contentLanguage != SYSTEM)
         playbackSessionGenerationCounter.incrementAndGet()
 
         Logger.i(

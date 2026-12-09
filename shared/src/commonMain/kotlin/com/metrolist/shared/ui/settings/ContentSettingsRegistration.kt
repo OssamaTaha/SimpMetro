@@ -273,18 +273,10 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
             switch(
                 id = "combineLocalAndYoutubeLiked",
                 title = "Combine local & YouTube liked songs",
-                description = "Merge local favorites with your YouTube Music liked playlist",
+                description = "Keep local favorites merged alongside your YouTube Music liked playlist",
                 checked = settings.combineLocalAndYoutubeLiked,
             ) {
                 settings.combineLocalAndYoutubeLiked = it
-            }
-            switch(
-                id = "keepYoutubePlaylistOffline",
-                title = "Keep YouTube playlists offline",
-                description = "Automatically sync and download new additions to saved YouTube playlists",
-                checked = settings.keepYoutubePlaylistOffline,
-            ) {
-                settings.keepYoutubePlaylistOffline = it
             }
         }
         if (host.homeSections.isNotEmpty()) {

@@ -48,6 +48,7 @@ import com.metrolist.shared.db.loadOfflineAlbum
 import com.metrolist.shared.db.loadOfflineArtist
 import com.metrolist.shared.db.loadOfflinePlaylist
 import com.metrolist.shared.db.removeUnavailableRemotePlaylist
+import com.metrolist.shared.db.searchLibraryMedia
 import com.metrolist.shared.db.searchOfflineMedia
 import com.metrolist.shared.db.storeAlbumPage
 import com.metrolist.shared.db.syncYouTubeHistory
@@ -76,6 +77,8 @@ import com.metrolist.shared.model.SearchResultPage
 import com.metrolist.shared.model.SearchSuggestions
 import com.metrolist.shared.model.SearchSummary
 import com.metrolist.shared.model.SearchSummaryPage
+import com.metrolist.shared.model.SongComment
+import com.metrolist.shared.model.SongCommentsPage
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.isEditablePlaylistId
@@ -1553,6 +1556,16 @@ class YouTubeRepository(
         )
     }
 
+    private suspend fun searchLibrary(query: String): List<YTItem> {
+        val database = databaseProvider() ?: return emptyList()
+        return BlockedContent.filterItems(
+            database.searchLibraryMedia(
+                query,
+                offlineSongAvailabilityProvider()?.songIds(),
+            ),
+        )
+    }
+
     suspend fun getSearchSummary(
         query: String,
         recordSearchHistory: Boolean = false,
@@ -1622,6 +1635,9 @@ class YouTubeRepository(
         recordSearchHistory: Boolean = false,
         allowOfflineFallback: Boolean = true,
     ): SearchResultPage {
+        if (filter == SearchFilter.LIBRARY) {
+            return SearchResultPage(searchLibrary(query), onlineSearchFailed = false)
+        }
         check(allowOfflineFallback || PlaybackNetworkStateStore.current.connected) { "Network unavailable for track resolution" }
         val wasConnected = PlaybackNetworkStateStore.current.connected
         val remote =
@@ -1642,6 +1658,7 @@ class YouTubeRepository(
             searchOffline(query).filter {
                 when (filter) {
                     SearchFilter.SONG -> it is SongItem && !it.isPodcast && !it.isVideoSong
+                    SearchFilter.LIBRARY -> true
                     SearchFilter.VIDEO -> it is SongItem && it.isVideoSong
                     SearchFilter.EPISODE -> it is SongItem && it.isPodcast
                     SearchFilter.ALBUM -> it is AlbumItem
@@ -2641,21 +2658,33 @@ class YouTubeRepository(
     suspend fun subscribeChannel(
         channelId: String,
         subscribe: Boolean,
-    ): Boolean =
-        try {
+    ): Boolean {
+        val requestSession = innerTube.sessionSnapshot()
+        val normalizedId = channelId.removePrefix("MPLA").takeIf { it.startsWith("UC") } ?: channelId
+        return try {
             val response =
                 if (subscribe) {
-                    innerTube.subscribeChannel(YouTubeClient.WEB_REMIX, channelId)
+                    innerTube.subscribeChannel(YouTubeClient.WEB_REMIX, normalizedId)
                 } else {
-                    innerTube.unsubscribeChannel(YouTubeClient.WEB_REMIX, channelId)
+                    innerTube.unsubscribeChannel(YouTubeClient.WEB_REMIX, normalizedId)
                 }
+            if (isExpiredYouTubeSessionResponse(response.status.value, innerTube.hasSapCookieAuth(requestSession))) {
+                invalidateExpiredSession(requestSession)
+                return false
+            }
             check(response.status.isSuccess()) { "Subscription update failed with HTTP ${response.status.value}" }
             true
         } catch (e: CancellationException) {
             throw e
+        } catch (e: InnerTubeHttpException) {
+            if (isExpiredYouTubeSessionResponse(e.status.value, innerTube.hasSapCookieAuth(requestSession))) {
+                invalidateExpiredSession(requestSession)
+            }
+            false
         } catch (_: Exception) {
             false
         }
+    }
 
     suspend fun fetchArtistThumbnail(browseId: String): String? =
         try {
@@ -2730,6 +2759,122 @@ class YouTubeRepository(
         } catch (_: Exception) {
             null
         }
+
+    suspend fun getSongComments(
+        videoId: String,
+        continuation: String? = null,
+    ): SongCommentsPage {
+        if (!PlaybackNetworkStateStore.current.connected || videoId.isBlank()) {
+            return SongCommentsPage(emptyList(), null)
+        }
+        val session = innerTube.sessionSnapshot()
+        val requestTube = innerTube.createIsolatedSession(true)
+        return try {
+            val token =
+                continuation ?: run {
+                    val nextBody =
+                        requestTube
+                            .next(YouTubeClient.WEB, videoId = videoId)
+                            .bodyLimited<JsonObject>(PLAYER_NEXT_RESPONSE_LIMIT)
+                    extractCommentsContinuationToken(nextBody)
+                        ?: return SongCommentsPage(emptyList(), null)
+                }
+            val commentsBody =
+                requestTube
+                    .next(YouTubeClient.WEB, continuation = token)
+                    .bodyLimited<JsonObject>(PLAYER_NEXT_RESPONSE_LIMIT)
+            requireCurrentSession(session)
+            parseSongCommentsPage(commentsBody)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            SongCommentsPage(emptyList(), null)
+        } finally {
+            requestTube.close()
+        }
+    }
+
+    private fun extractCommentsContinuationToken(root: JsonObject): String? {
+        val commentPanel =
+            root.findAllObjects("engagementPanelSectionListRenderer").firstOrNull { panel ->
+                panel["panelIdentifier"].primitiveText() == "engagement-panel-comments-section"
+            }
+        val sectionToken =
+            commentPanel
+                ?.findAllObjects("continuationEndpoint")
+                ?.firstNotNullOfOrNull { it["continuationCommand"].asObject()?.get("token").primitiveText() }
+        if (!sectionToken.isNullOrBlank()) return sectionToken
+        return root
+            .findAllObjects("itemSectionRenderer")
+            .firstOrNull { it["sectionIdentifier"].primitiveText() == "comment-item-section" }
+            ?.findAllObjects("continuationEndpoint")
+            ?.firstNotNullOfOrNull { it["continuationCommand"].asObject()?.get("token").primitiveText() }
+    }
+
+    private fun parseSongCommentsPage(root: JsonObject): SongCommentsPage {
+        val comments = mutableListOf<SongComment>()
+        val modernPayloads = root.findAllObjects("commentEntityPayload")
+        modernPayloads.forEachIndexed { index, payload ->
+            val props = payload["properties"].asObject()
+            val authorObj = payload["author"].asObject()
+            val toolbar = payload["toolbar"].asObject()
+            val text = props?.get("content").asObject()?.get("content").primitiveText()?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                val author = authorObj?.get("displayName").primitiveText()?.trim().orEmpty().ifBlank { "YouTube user" }
+                val id = props?.get("commentId").primitiveText() ?: "c_${index}_${text.hashCode()}"
+                comments.add(
+                    SongComment(
+                        id = id,
+                        author = author,
+                        authorAvatarUrl = authorObj?.get("avatarThumbnailUrl").primitiveText(),
+                        publishedTime = props?.get("publishedTime").primitiveText().orEmpty(),
+                        text = text,
+                        likeCount = toolbar?.get("likeCountNotliked").primitiveText().orEmpty(),
+                    ),
+                )
+            }
+        }
+        if (comments.isEmpty()) {
+            root.findAllObjects("commentRenderer").forEachIndexed { index, renderer ->
+                val text = renderer["contentText"].asObject().runText()?.trim().orEmpty()
+                if (text.isNotEmpty()) {
+                    val avatar =
+                        renderer["authorThumbnail"]
+                            .asObject()
+                            ?.get("thumbnails")
+                            .asArray()
+                            ?.lastOrNull()
+                            .asObject()
+                            ?.get("url")
+                            .primitiveText()
+                    val likes =
+                        renderer["voteCount"].asObject().runText()
+                            ?: renderer["likeCount"].primitiveText().orEmpty()
+                    comments.add(
+                        SongComment(
+                            id = renderer["commentId"].primitiveText() ?: "cl_${index}_${text.hashCode()}",
+                            author = renderer["authorText"].asObject().runText()?.trim().orEmpty().ifBlank { "YouTube user" },
+                            authorAvatarUrl = avatar,
+                            publishedTime = renderer["publishedTimeText"].asObject().runText().orEmpty(),
+                            text = text,
+                            likeCount = likes,
+                        ),
+                    )
+                }
+            }
+        }
+        val nextToken =
+            root
+                .findAllObjects("continuationItemRenderer")
+                .lastOrNull()
+                ?.get("continuationEndpoint")
+                .asObject()
+                ?.get("continuationCommand")
+                .asObject()
+                ?.get("token")
+                .primitiveText()
+        return SongCommentsPage(comments = comments.distinctBy { it.id }, continuation = nextToken)
+    }
 }
 
 internal fun artistSectionsWithLatestRelease(sections: Map<String, List<YTItem>>): Map<String, List<YTItem>> {

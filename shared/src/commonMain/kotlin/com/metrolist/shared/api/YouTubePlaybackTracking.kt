@@ -7,7 +7,9 @@ import com.metrolist.innertubex.models.YouTubeClient
 import com.metrolist.innertubex.models.response.PlayerResponse
 import com.metrolist.shared.api.YouTubeRepository.PlaybackTrackingSession
 import com.metrolist.shared.auth.supportedYouTubeAuthCredential
+import com.metrolist.shared.deviceconnect.DeviceCrypto
 import com.metrolist.shared.settings.Settings
+import io.ktor.util.encodeBase64
 import com.metrolist.shared.youtube.logging.YtLogger
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
@@ -35,9 +37,14 @@ internal class YouTubePlaybackTracking(
 
     internal fun playbackReportingAccountKey(playbackSession: PlaybackTrackingSession = playbackTrackingSession()): String? {
         val session = playbackSession.snapshot
-        supportedYouTubeAuthCredential(session.cookie.orEmpty()) ?: return null
-        val identity = session.dataSyncId?.takeIf { it.isNotBlank() } ?: return null
-        return "datasync:$identity:${session.authUser}"
+        val credential = supportedYouTubeAuthCredential(session.cookie.orEmpty()) ?: return null
+        val identity = session.dataSyncId?.takeIf { it.isNotBlank() }
+        if (identity != null) return "datasync:$identity:${session.authUser}"
+        val fallbackHash =
+            DeviceCrypto
+                .hmacSha256(credential.encodeToByteArray(), "playback-reporting-account".encodeToByteArray())
+                .encodeBase64()
+        return "cookie:$fallbackHash:${session.authUser}"
     }
 
     internal suspend fun getPlaybackTracking(
@@ -161,7 +168,7 @@ internal class YouTubePlaybackTracking(
         if (parsed.protocol != URLProtocol.HTTPS || parsed.port != 443 || parsed.user != null || parsed.password != null) return null
         if (parsed.encodedPath !in setOf("/api/stats/playback", "/api/stats/watchtime")) return null
         return when (parsed.host) {
-            "music.youtube.com", "s.youtube.com" -> value
+            "music.youtube.com", "s.youtube.com", "www.youtube.com" -> value
             else -> null
         }
     }

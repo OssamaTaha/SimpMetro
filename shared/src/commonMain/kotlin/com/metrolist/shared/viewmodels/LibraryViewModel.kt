@@ -3,6 +3,7 @@ package com.metrolist.shared.viewmodels
 import androidx.compose.runtime.snapshotFlow
 import com.metrolist.shared.api.YouTubeRepository
 import com.metrolist.shared.auth.YouTubeSyncState
+import com.metrolist.shared.auth.supportedYouTubeAuthCredential
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.db.entities.toSongItem
@@ -13,6 +14,7 @@ import com.metrolist.shared.db.syncRemoteLibraryItems
 import com.metrolist.shared.db.syncRemotePlaylists
 import com.metrolist.shared.db.synchronizeUploadedSongs
 import com.metrolist.shared.db.withDatabaseTransaction
+import com.metrolist.shared.deviceconnect.DeviceCrypto
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.ArtistItem
 import com.metrolist.shared.model.ArtistTiny
@@ -28,9 +30,12 @@ import com.metrolist.shared.playlist.LibraryBookmarkMutations
 import com.metrolist.shared.playlist.LibraryBookmarkSnapshot
 import com.metrolist.shared.playlist.LibraryDeletionTracker
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.state.GlobalInnerTube
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.PodcastLibrary
 import com.metrolist.shared.youtube.logging.YtLogger
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
+import io.ktor.util.encodeBase64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -283,6 +288,21 @@ class LibraryViewModel(
             }
         }
         scope.launch {
+            GlobalInnerTube.instance.sessionFlow.drop(1).collect {
+                val accountKey = currentLibraryAccountKey()
+                if (accountKey != observedAccountKey) {
+                    refresh(force = true)
+                }
+            }
+        }
+        scope.launch {
+            PlaybackNetworkStateStore.state.drop(1).collect { net ->
+                if (net.connected && _uiState.value.error) {
+                    refresh(force = true)
+                }
+            }
+        }
+        scope.launch {
             val accountKey = currentLibraryAccountKey()
             val cachedAccount = Settings.shared.lastLibraryRefreshAccount
             val accountChanged = cachedAccount.isNotBlank() && cachedAccount != accountKey
@@ -440,7 +460,7 @@ class LibraryViewModel(
                     pendingRefresh = true
                     return@launch
                 }
-                val completeRefresh = musicResult.complete && podcastsResult.isSuccess && episodesResult.isSuccess
+                val completeRefresh = musicResult.complete
                 if (canReconcile && completeRefresh) {
                     val allRemoteKeys = (musicItems + podcasts + episodes).mapTo(mutableSetOf(), ::libraryItemKey)
                     LibraryDeletionTracker.reconcile(allRemoteKeys)
@@ -452,6 +472,8 @@ class LibraryViewModel(
                         podcasts,
                         episodes,
                         reconcile = canReconcile && completeRefresh,
+                        reconcilePodcasts = canReconcile && completeRefresh && podcastsResult.isSuccess,
+                        reconcileEpisodes = canReconcile && completeRefresh && episodesResult.isSuccess,
                         uploadedSongs = musicResult.uploadedSongs.takeIf { canReconcile },
                         bookmarkSnapshot = bookmarkSnapshot,
                     )
@@ -800,6 +822,8 @@ class LibraryViewModel(
         reconcile: Boolean,
         uploadedSongs: List<SongItem>? = null,
         bookmarkSnapshot: LibraryBookmarkSnapshot = LibraryBookmarkMutations.capture(),
+        reconcilePodcasts: Boolean = reconcile,
+        reconcileEpisodes: Boolean = reconcile,
     ): Unit =
         LibraryBookmarkMutations.withLock {
             val newerChoices = LibraryBookmarkMutations.newerChoices(bookmarkSnapshot)
@@ -841,6 +865,7 @@ class LibraryViewModel(
                 remoteSongIds += episodes.map { it.id }
                 librarySongs.forEach { song ->
                     val key = if (song.song.isEpisode) "episode:${song.song.id}" else "song:${song.song.id}"
+                    if (song.song.isEpisode && !reconcileEpisodes) return@forEach
                     if (!song.song.isLocal && key in confirmedRemovals && song.song.id !in remoteSongIds) {
                         dao.inLibrary(song.song.id, null)
                     }
@@ -865,10 +890,12 @@ class LibraryViewModel(
                     }
                 }
 
-                val remotePodcastIds = podcasts.mapTo(mutableSetOf()) { it.id }
-                dao.subscribedPodcasts().first().forEach { podcast ->
-                    if ("podcast:${podcast.id}" in confirmedRemovals && podcast.id !in remotePodcastIds) {
-                        dao.upsert(podcast.copy(bookmarkedAt = null))
+                if (reconcilePodcasts) {
+                    val remotePodcastIds = podcasts.mapTo(mutableSetOf()) { it.id }
+                    dao.subscribedPodcasts().first().forEach { podcast ->
+                        if ("podcast:${podcast.id}" in confirmedRemovals && podcast.id !in remotePodcastIds) {
+                            dao.upsert(podcast.copy(bookmarkedAt = null))
+                        }
                     }
                 }
                 Settings.shared.lastRemoteLibraryItemKeysJson =
@@ -917,13 +944,27 @@ internal fun libraryAccountKey(
     dataSyncId: String,
     accountEmail: String,
     authUser: String,
-): String = "${dataSyncId.ifBlank { accountEmail.ifBlank { "signed-out" } }}|$authUser"
+    cookie: String = Settings.shared.innerTubeCookie,
+): String {
+    val identity =
+        dataSyncId.ifBlank {
+            accountEmail.ifBlank {
+                supportedYouTubeAuthCredential(cookie)?.let { credential ->
+                    DeviceCrypto
+                        .hmacSha256(credential.encodeToByteArray(), "library-account-key".encodeToByteArray())
+                        .encodeBase64()
+                } ?: "signed-out"
+            }
+        }
+    return "$identity|$authUser"
+}
 
 internal fun currentLibraryAccountKey(): String =
     libraryAccountKey(
         Settings.shared.dataSyncId,
         Settings.shared.accountEmail,
         Settings.shared.innerTubeAuthUser,
+        Settings.shared.innerTubeCookie,
     )
 
 internal class LibraryReconciliationFilter(

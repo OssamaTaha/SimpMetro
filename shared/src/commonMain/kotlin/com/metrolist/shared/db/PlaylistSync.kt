@@ -202,7 +202,7 @@ fun PlaylistEntity.hasCompleteStoredSongs(songs: List<SongItem>): Boolean =
     isLocal || browseId == null ||
         (
             remoteHeader != null && browseId.isSyncablePlaylistId() &&
-                remoteSongCount?.let { songs.size >= it && (it > 0 || isAutoSync) } == true &&
+                remoteSongCount?.let { songs.size == it && (it > 0 || isAutoSync) } == true &&
                 (!isEditable || songs.all { !it.playlistSetVideoId.isNullOrBlank() })
         )
 

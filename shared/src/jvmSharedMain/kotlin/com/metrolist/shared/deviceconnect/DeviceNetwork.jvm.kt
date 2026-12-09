@@ -21,6 +21,16 @@ internal fun deviceConnectLanIpv4Addresses(): List<Inet4Address> = deviceConnect
 internal fun isDeviceConnectLanAddress(address: InetAddress): Boolean =
     !address.isLoopbackAddress && !address.isMulticastAddress && isDeviceConnectLanHost(address.hostAddress.orEmpty())
 
+internal fun isTailscaleIpv4(address: InetAddress): Boolean {
+    val ipv4 = address as? Inet4Address ?: return false
+    val b = ipv4.address
+    if (b.size != 4) return false
+    val first = b[0].toInt() and 0xFF
+    val second = b[1].toInt() and 0xFF
+    // Tailscale CGNAT range: 100.64.0.0/10
+    return first == 100 && second in 64..127
+}
+
 internal fun isTailscaleInterface(
     name: String,
     displayName: String = name,
@@ -28,6 +38,15 @@ internal fun isTailscaleInterface(
     val normalized = name.lowercase()
     val display = displayName.lowercase()
     return normalized.startsWith("tailscale") || display.contains("tailscale")
+}
+
+internal fun isTailscaleNetworkInterface(iface: NetworkInterface): Boolean {
+    if (isTailscaleInterface(iface.name, iface.displayName.orEmpty())) return true
+    val normalized = iface.name.lowercase()
+    if (!normalized.startsWith("tun") && !normalized.startsWith("utun")) return false
+    return runCatching {
+        iface.inetAddresses.toList().any(::isTailscaleIpv4)
+    }.getOrDefault(false)
 }
 
 internal fun deviceConnectLanAddresses(): List<InetAddress> =
@@ -46,13 +65,13 @@ internal fun deviceConnectLanInterfaces(): List<NetworkInterface> =
             .toList()
             .filter {
                 runCatching {
-                    val isTailscale = isTailscaleInterface(it.name, it.displayName.orEmpty())
+                    val isTailscale = isTailscaleNetworkInterface(it)
                     it.isUp &&
                         !it.isLoopback &&
                         !it.isVirtual &&
                         (!it.isPointToPoint || isTailscale) &&
                         (it.supportsMulticast() || isTailscale) &&
-                        isDeviceConnectLanInterfaceName(it.name, it.displayName.orEmpty())
+                        (isTailscale || isDeviceConnectLanInterfaceName(it.name, it.displayName.orEmpty()))
                 }.getOrDefault(false)
             }
     }.getOrDefault(emptyList())

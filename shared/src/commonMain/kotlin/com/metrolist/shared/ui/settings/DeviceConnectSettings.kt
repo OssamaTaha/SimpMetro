@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,7 +85,7 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
         tone = SettingsTone.BLUE,
     ) {
         group("deviceConnectMaster", "") {
-            mainSwitch(
+            switch(
                 id = "deviceConnectEnabled",
                 title = stringResource(Res.string.device_connect_enable),
                 checked = enabled,
@@ -206,8 +207,13 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
             val pairedSyncPeers by CrossDeviceSyncEngine.pairedPeers.collectAsState()
 
             var syncAddressInput by remember { mutableStateOf("") }
+            var syncSecretInput by remember { mutableStateOf("") }
             var showQrCode by remember { mutableStateOf(false) }
             val syncScope = rememberCoroutineScope()
+            val localSyncSecret = remember { CrossDeviceSyncEngine.localSyncSecret() }
+            LaunchedEffect(Unit) {
+                CrossDeviceSyncEngine.onSyncServerNeeded?.invoke()
+            }
 
             switch(
                 id = "autoSyncPairedDevices",
@@ -218,8 +224,13 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                 Settings.shared.autoSyncPairedDevices = it
             }
 
-            fun triggerSync(endpoint: String) {
+            fun triggerSync(
+                endpoint: String,
+                secret: String = syncSecretInput,
+            ) {
                 val db = CrossDeviceSyncEngine.localDatabaseProvider?.invoke() ?: return
+                Settings.shared.crossDeviceSyncEnabled = true
+                CrossDeviceSyncEngine.onSyncServerNeeded?.invoke()
                 syncScope.launch {
                     val downloaded = CrossDeviceSyncEngine.localDownloadsProvider?.invoke().orEmpty()
                     CrossDeviceSyncEngine.syncWithPeer(
@@ -228,6 +239,7 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                         deviceId = Settings.shared.deviceConnectDeviceId,
                         deviceName = Settings.shared.deviceConnectDeviceName,
                         downloadedIds = downloaded,
+                        manualSecret = secret,
                     )
                 }
             }
@@ -250,6 +262,11 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "Sync key: $localSyncSecret",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (localEndpoints.size > 1) {
                             Text(
@@ -371,7 +388,7 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            QrCodeView(content = primaryEndpoint, sizeDp = 180.dp)
+                            QrCodeView(content = CrossDeviceSyncEngine.buildShareableSyncUri(primaryEndpoint), sizeDp = 180.dp)
                         }
                     }
 
@@ -388,8 +405,15 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedTextField(
+                        value = syncSecretInput,
+                        onValueChange = { syncSecretInput = it },
+                        placeholder = { Text("Peer sync key (included automatically in QR)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Button(
-                        onClick = { triggerSync(syncAddressInput) },
+                        onClick = { triggerSync(syncAddressInput, syncSecretInput) },
                         enabled = syncAddressInput.isNotBlank() && !isSyncing,
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),

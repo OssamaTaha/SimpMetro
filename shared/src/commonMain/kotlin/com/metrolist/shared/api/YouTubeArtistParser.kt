@@ -84,12 +84,26 @@ internal object YouTubeArtistParser {
 
     fun parseArtist(
         response: BrowseResponse,
-        channelId: String,
+        rawChannelId: String,
     ): ArtistPageResult {
         val sectionBrowseIds = mutableMapOf<String, Pair<String?, String?>>()
         val parsed = parseBrowseResponse(response, sectionBrowseIds, untitledShelfTitle = null)
 
         val h = artistHeader(response)
+        val subscribeChannelId =
+            h
+                ?.get("subscriptionButton")
+                ?.jsonObject
+                ?.get("subscribeButtonRenderer")
+                ?.jsonObject
+                ?.get("channelId")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.takeIf(String::isNotBlank)
+        val channelId =
+            subscribeChannelId
+                ?: rawChannelId.removePrefix("MPLA").takeIf { it.startsWith("UC") }
+                ?: rawChannelId
 
         val banner =
             h

@@ -13,6 +13,7 @@ import com.metrolist.shared.model.isVideoSong
 import com.metrolist.shared.playback.PlaybackCrossfadeController
 import com.metrolist.shared.playback.SleepTimerController
 import com.metrolist.shared.playback.ffmpeg.DirectPlaybackCache
+import com.metrolist.shared.playback.isRecommendationGeneratedQueueSource
 import com.metrolist.shared.playback.playbackCrossfadeDurationMs
 import com.metrolist.shared.playback.playbackCrossfadeGains
 import com.metrolist.shared.playback.playbackCrossfadeProgress
@@ -83,6 +84,12 @@ internal class AndroidQueueTransitions(
 
     fun observe(sleepTimer: SleepTimerController) {
         player.consumePreloadedNext = { consumePreloadedNext(player.currentPlaybackInstanceId) }
+
+        scope.launch {
+            sleepTimer.state.collect { timer ->
+                player.setSleepTimerFading(timer.isActive && (timer.remainingMs ?: Long.MAX_VALUE) <= 65_000L)
+            }
+        }
 
         scope.launch {
             nextTrackPreloadTriggers(
@@ -183,18 +190,29 @@ internal class AndroidQueueTransitions(
         }
 
         scope.launch {
-            snapshotFlow { Triple(Settings.shared.videoViewerVisible, Settings.shared.crossfadeEnabled, Settings.shared.crossfadeGapless) }
-                .distinctUntilChanged()
+            snapshotFlow {
+                listOf(
+                    Settings.shared.videoViewerVisible,
+                    Settings.shared.crossfadeEnabled,
+                    Settings.shared.crossfadeGapless,
+                    Settings.shared.radioAudioOnly,
+                    Settings.shared.effectiveAudioQuality(),
+                )
+            }.distinctUntilChanged()
                 .collect { cancelNextTrackPreload() }
         }
 
         scope.launch {
-            snapshotFlow { Settings.shared.maxSongCacheSize }
+            snapshotFlow {
+                Triple(Settings.shared.maxSongCacheSize, Settings.shared.songCacheEnabled, Settings.shared.preCacheNextSong)
+            }.combine(snapshotFlow { Settings.shared.cacheWifiOnly }) { a, b -> a to b }
                 .distinctUntilChanged()
-                .collect { cacheSize ->
+                .collect { (triple, wifiOnly) ->
+                    val (cacheSize, songCacheEnabled, preCacheNext) = triple
                     withContext(Dispatchers.IO) { DirectPlaybackCache.clear() }
                     audioCacheManager.sabrPlaybackCache.clear()
-                    if (cacheSize == 0) {
+                    val allowWifi = !(wifiOnly && PlaybackNetworkStateStore.rawCurrent.isCellular)
+                    if (cacheSize == 0 || !songCacheEnabled || !allowWifi) {
                         preCacheJob?.cancel()
                         preCacheJob = null
                         deferredSabrCacheSongs.clear()
@@ -202,12 +220,14 @@ internal class AndroidQueueTransitions(
                         cancelSongCache()
                     } else {
                         scheduleQueuePreCache(queue.queueSessionId)
-                        nextTrackPreloadResource?.let { resource ->
-                            preCacheJob?.cancel()
-                            preCacheJob =
-                                scope.launch(Dispatchers.IO) {
-                                    audioCacheManager.prefetchPlayback(resource)
-                                }
+                        if (preCacheNext) {
+                            nextTrackPreloadResource?.let { resource ->
+                                preCacheJob?.cancel()
+                                preCacheJob =
+                                    scope.launch(Dispatchers.IO) {
+                                        audioCacheManager.prefetchPlayback(resource)
+                                    }
+                            }
                         }
                     }
                 }
@@ -228,9 +248,10 @@ internal class AndroidQueueTransitions(
         }
         val sessionId = queue.queueSessionId
         val currentVideoId = player.currentPlaybackResource.value?.videoId ?: return
+        val nextIndex = nextPreloadSongIndex() ?: return
         val nextSong =
             player.songQueue.value
-                .getOrNull(player.currentMediaItemIndex.value + 1)
+                .getOrNull(nextIndex)
                 ?.takeIf { it.id == trigger.nextVideoId } ?: return
         val sourceSong = SongMetadataState.apply(nextSong)
         val wantNextVideo =
@@ -240,6 +261,8 @@ internal class AndroidQueueTransitions(
                 isLocal = nextSong.isLocal || nextSong.id.startsWith("local_"),
                 isPodcast = nextSong.isPodcast,
                 videoPlaybackEnabled = Settings.shared.musicVideoPlaybackEnabled,
+                isRadioQueue = nextSong.queueSourceTitle.isRecommendationGeneratedQueueSource(),
+                radioAudioOnly = Settings.shared.radioAudioOnly,
             )
         val attempt = NextTrackPreloadAttempt(trigger.currentPlaybackInstanceId, nextSong.id, wantNextVideo)
         if (nextTrackPreloadAttempt == attempt) return
@@ -328,11 +351,16 @@ internal class AndroidQueueTransitions(
                 nextTrackPreloadSong = playbackSong
                 nextTrackPreloadSourceSong = sourceSong
                 nextTrackPreloadExpectedInstanceId = trigger.currentPlaybackInstanceId
-                preCacheJob?.cancel()
-                preCacheJob =
-                    scope.launch(Dispatchers.IO) {
-                        audioCacheManager.prefetchPlayback(resource)
-                    }
+                if (Settings.shared.songCacheEnabled &&
+                    Settings.shared.preCacheNextSong &&
+                    !(Settings.shared.cacheWifiOnly && PlaybackNetworkStateStore.rawCurrent.isCellular)
+                ) {
+                    preCacheJob?.cancel()
+                    preCacheJob =
+                        scope.launch(Dispatchers.IO) {
+                            audioCacheManager.prefetchPlayback(resource)
+                        }
+                }
             }
     }
 
@@ -511,7 +539,11 @@ internal class AndroidQueueTransitions(
             deferredSabrCacheSongs.clear()
             cacheRetryPolicy.reset()
         }
-        if (Settings.shared.maxSongCacheSize == 0) {
+        val canCacheOnNetwork =
+            Settings.shared.maxSongCacheSize != 0 &&
+                Settings.shared.songCacheEnabled &&
+                !(Settings.shared.cacheWifiOnly && PlaybackNetworkStateStore.rawCurrent.isCellular)
+        if (!canCacheOnNetwork) {
             deferredSabrCacheSongs.clear()
             cancelSongCache()
             return
@@ -597,9 +629,11 @@ internal class AndroidQueueTransitions(
             cancelNextTrackPreload()
             return false
         }
+        val nextIndex = nextPreloadSongIndex()
         if (nextTrackPreloadResource == null || nextTrackPreloadExpectedInstanceId != completedPlaybackInstanceId ||
+            nextIndex == null ||
             player.songQueue.value
-                .getOrNull(player.currentMediaItemIndex.value + 1)
+                .getOrNull(nextIndex)
                 ?.id != token.queueSongId ||
             !player.isPreloadedPlaybackActive(token)
         ) {
@@ -630,6 +664,14 @@ internal class AndroidQueueTransitions(
         return swapped
     }
 
+    private fun nextPreloadSongIndex(): Int? =
+        nextQueuedIndex(
+            player.songQueue.value.size,
+            player.currentMediaItemIndex.value,
+            queue.repeatMode.value,
+            queue.playlistPage?.hasMore == true,
+        )
+
     private fun isPreloadedPlaybackModeCurrent(): Boolean {
         val sourceSong = nextTrackPreloadSourceSong ?: return false
         val attempt = nextTrackPreloadAttempt ?: return false
@@ -638,15 +680,18 @@ internal class AndroidQueueTransitions(
             requestedWantVideo = attempt.wantVideo,
             currentVideoViewerVisible = Settings.shared.videoViewerVisible,
             videoPlaybackEnabled = Settings.shared.musicVideoPlaybackEnabled,
+            isRadioQueue = sourceSong.queueSourceTitle.isRecommendationGeneratedQueueSource(),
+            radioAudioOnly = Settings.shared.radioAudioOnly,
         )
     }
 
     private fun preloadedQueueSongForPromotion(): SongItem? {
         val sourceSong = nextTrackPreloadSourceSong ?: return nextTrackPreloadSong
         val selectedSong = nextTrackPreloadSong ?: return null
+        val nextIndex = nextPreloadSongIndex() ?: return selectedSong
         val queueSong =
             player.songQueue.value
-                .getOrNull(player.currentMediaItemIndex.value + 1)
+                .getOrNull(nextIndex)
                 ?.takeIf { it.id == nextTrackPreloadToken?.queueSongId }
                 ?.let(SongMetadataState::apply) ?: return selectedSong
         return mergeSelectedQueueSong(selectedSong, sourceSong, queueSong)
@@ -658,15 +703,16 @@ internal class AndroidQueueTransitions(
         currentVideoId: String,
         nextSong: SongItem,
         wantVideo: Boolean,
-    ): Boolean =
-        !AndroidDeviceConnect.manager.remote.isActive &&
+    ): Boolean {
+        val nextIndex = nextPreloadSongIndex() ?: return false
+        return !AndroidDeviceConnect.manager.remote.isActive &&
             !AndroidListenTogetherManager.isGuestPlaybackLocked &&
             sessionId == queue.queueSessionId &&
             trigger.invalidationGeneration == nextTrackPreloadInvalidation.value &&
             player.currentPlaybackInstanceId == trigger.currentPlaybackInstanceId &&
             player.currentPlaybackResource.value?.videoId == currentVideoId &&
             player.songQueue.value
-                .getOrNull(player.currentMediaItemIndex.value + 1)
+                .getOrNull(nextIndex)
                 ?.id == nextSong.id &&
             shouldRequestQueueVideo(
                 isVideoSong = nextSong.isVideoSong,
@@ -674,7 +720,10 @@ internal class AndroidQueueTransitions(
                 isLocal = nextSong.isLocal || nextSong.id.startsWith("local_"),
                 isPodcast = nextSong.isPodcast,
                 videoPlaybackEnabled = Settings.shared.musicVideoPlaybackEnabled,
+                isRadioQueue = nextSong.queueSourceTitle.isRecommendationGeneratedQueueSource(),
+                radioAudioOnly = Settings.shared.radioAudioOnly,
             ) == wantVideo
+    }
 
     internal data class NextTrackPreloadAttempt(
         val currentPlaybackInstanceId: Long,

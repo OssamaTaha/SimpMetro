@@ -7,7 +7,9 @@
 
 package com.metrolist.android.ui.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -35,17 +37,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
+import com.metrolist.shared.settings.Settings
 
 private val FloatingBarElementSize = 48.dp
 private val FloatingBarElementShadow = 4.dp
 
 /** Modifier that makes any 48dp action (such as the account button) look like a floating circle. */
 @Composable
-fun Modifier.floatingBarCircle(): Modifier =
-    this
+fun Modifier.floatingBarCircle(): Modifier {
+    val liquidGlass = Settings.shared.enableLiquidGlass
+    val color =
+        if (liquidGlass) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    return this
         .size(FloatingBarElementSize)
-        .shadow(FloatingBarElementShadow, CircleShape)
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+        .shadow(if (liquidGlass) 10.dp else FloatingBarElementShadow, CircleShape)
+        .background(color, CircleShape)
+        .then(
+            if (liquidGlass) {
+                Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
+            } else {
+                Modifier
+            },
+        )
+}
 
 /**
  * Icon button used by the top bar. Renders as a plain [IconButton] in the classic top bar,
@@ -59,16 +77,30 @@ fun TopBarIconButton(
     content: @Composable () -> Unit,
 ) {
     if (floating) {
+        val liquidGlass = Settings.shared.enableLiquidGlass
+        val containerColor =
+            if (liquidGlass) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            }
         FilledTonalIconButton(
             onClick = onClick,
             modifier =
                 modifier
                     .size(FloatingBarElementSize)
-                    .shadow(FloatingBarElementShadow, CircleShape),
+                    .shadow(if (liquidGlass) 10.dp else FloatingBarElementShadow, CircleShape)
+                    .then(
+                        if (liquidGlass) {
+                            Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    ),
             shape = CircleShape,
             colors =
                 IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = containerColor,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
             content = content,
@@ -94,6 +126,19 @@ fun FloatingTopAppBar(
     subtitle: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit,
 ) {
+    val liquidGlass = Settings.shared.enableLiquidGlass
+    val pillColor =
+        if (liquidGlass) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    val glassBorder =
+        if (liquidGlass) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        } else {
+            null
+        }
     Row(
         modifier =
             modifier
@@ -106,9 +151,10 @@ fun FloatingTopAppBar(
         Surface(
             modifier = Modifier.weight(1f).height(FloatingBarElementSize),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = pillColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = FloatingBarElementShadow,
+            border = glassBorder,
+            shadowElevation = if (liquidGlass) 10.dp else FloatingBarElementShadow,
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 20.dp),

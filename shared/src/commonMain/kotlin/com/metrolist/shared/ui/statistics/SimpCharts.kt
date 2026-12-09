@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -288,54 +289,58 @@ fun ListeningClockChart(
     val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)
     val accentColor = MaterialTheme.colorScheme.primary
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Canvas(Modifier.size(diameter)) {
-            val outer = size.minDimension / 2f
-            val inner = outer * 0.46f
-            val gap = 2.2f
-            hours.forEachIndexed { hour, count ->
-                val start = hour * 15f + gap / 2f - 90f
-                val sweep = 15f - gap
-                drawWedge(center, inner, outer, start, sweep, trackColor)
-                if (count > 0) {
-                    val valueOuter = inner + (outer - inner) * (count.toFloat() / max)
-                    val wedgeColor = if (count > max * 0.55f) accentColor else accentColor.copy(alpha = 0.50f)
-                    drawWedge(center, inner, valueOuter, start, sweep, wedgeColor)
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val compact = maxWidth < 380.dp
+        val effectiveDiameter = if (compact) minOf(diameter, 136.dp) else diameter
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(effectiveDiameter)) {
+                val outer = size.minDimension / 2f
+                val inner = outer * 0.46f
+                val gap = 2.2f
+                hours.forEachIndexed { hour, count ->
+                    val start = hour * 15f + gap / 2f - 90f
+                    val sweep = 15f - gap
+                    drawWedge(center, inner, outer, start, sweep, trackColor)
+                    if (count > 0) {
+                        val valueOuter = inner + (outer - inner) * (count.toFloat() / max)
+                        val wedgeColor = if (count > max * 0.55f) accentColor else accentColor.copy(alpha = 0.50f)
+                        drawWedge(center, inner, valueOuter, start, sweep, wedgeColor)
+                    }
                 }
             }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(Res.string.peak_listening_hour),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                text = "${hourLabel(peak)} – ${hourLabel((peak + 1) % 24)}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            Text(
-                text = stringResource(Res.string.plays_in_peak_hour),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            Text(
-                text = pluralStringResource(Res.plurals.n_time, hours[peak], hours[peak]),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(Res.string.peak_listening_hour),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "${hourLabel(peak)} – ${hourLabel((peak + 1) % 24)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = stringResource(Res.string.plays_in_peak_hour),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Text(
+                    text = pluralStringResource(Res.plurals.n_time, hours[peak], hours[peak]),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -381,44 +386,48 @@ fun FingerprintChart(
     val prevColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f)
     val accentColor = MaterialTheme.colorScheme.primary
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Canvas(Modifier.size(diameter)) {
-            val radius = size.minDimension / 2f * 0.76f
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val compact = maxWidth < 380.dp
+        val effectiveDiameter = if (compact) minOf(diameter, 136.dp) else diameter
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(effectiveDiameter)) {
+                val radius = size.minDimension / 2f * 0.76f
 
-            fun ring(fraction: Float) = polygonPath(center, radius * fraction, 5)
-            listOf(0.33f, 0.66f, 1f).forEach { drawPath(ring(it), gridColor, style = Stroke(1.5f)) }
-            repeat(5) { i ->
-                drawLine(gridColor, center, axisPoint(center, radius, i, 5, 1f), strokeWidth = 1.5f)
+                fun ring(fraction: Float) = polygonPath(center, radius * fraction, 5)
+                listOf(0.33f, 0.66f, 1f).forEach { drawPath(ring(it), gridColor, style = Stroke(1.5f)) }
+                repeat(5) { i ->
+                    drawLine(gridColor, center, axisPoint(center, radius, i, 5, 1f), strokeWidth = 1.5f)
+                }
+                previous?.let {
+                    drawPath(valuePath(center, radius, it.axes), prevColor, style = Stroke(2f))
+                }
+                val nowPath = valuePath(center, radius, current.axes)
+                drawPath(nowPath, accentColor.copy(alpha = 0.25f))
+                drawPath(nowPath, accentColor, style = Stroke(2.5f))
             }
-            previous?.let {
-                drawPath(valuePath(center, radius, it.axes), prevColor, style = Stroke(2f))
-            }
-            val nowPath = valuePath(center, radius, current.axes)
-            drawPath(nowPath, accentColor.copy(alpha = 0.25f))
-            drawPath(nowPath, accentColor, style = Stroke(2.5f))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            labels.forEachIndexed { i, label ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(76.dp),
-                    )
-                    Text(
-                        text = "${(current.axes[i] * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                labels.forEachIndexed { i, label ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(if (compact) 68.dp else 76.dp),
+                        )
+                        Text(
+                            text = "${(current.axes[i] * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }

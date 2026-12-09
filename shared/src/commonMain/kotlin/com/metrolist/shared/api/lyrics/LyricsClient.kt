@@ -80,7 +80,7 @@ class LyricsClient(
             }
 
             LyricsProvider.LYPRIO -> {
-                val lyprio = checkNotNull(lyprioLyricsProvider) { "Lyprio is not configured" }
+                val lyprio = lyprioLyricsProvider ?: return null
                 lyprio.getLyrics(title, artist, duration, album, videoId)
             }
 

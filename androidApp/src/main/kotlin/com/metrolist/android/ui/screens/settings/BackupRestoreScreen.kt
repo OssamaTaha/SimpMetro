@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -489,6 +490,16 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                     isBusy = false
                     Toast.makeText(context, if (result.isSuccess) backupSuccess else backupFailed, Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    val autoBackupFolderLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocumentTree(),
+        ) { uri ->
+            if (uri != null) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+                appSettings.autoBackupTreeUri = uri.toString()
             }
         }
 
@@ -1935,6 +1946,15 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                         },
                         enabled = appSettings.autoBackupEnabled,
                     ) { selectedFrequency -> appSettings.autoBackupFrequency = selectedFrequency.name },
+                    SettingsSubScreenItem(
+                        title = "Automatic Backup Folder",
+                        description =
+                            appSettings.autoBackupTreeUri.takeIf { it.isNotBlank() }?.let { raw ->
+                                runCatching { Uri.parse(raw).lastPathSegment ?: raw }.getOrDefault(raw)
+                            } ?: "Internal app storage (tap to choose external folder)",
+                        enabled = appSettings.autoBackupEnabled,
+                        onClick = { runCatching { autoBackupFolderLauncher.launch(null) } },
+                    ),
                 ),
         )
         if (isBusy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())

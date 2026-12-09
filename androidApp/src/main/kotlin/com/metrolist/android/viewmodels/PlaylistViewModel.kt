@@ -81,9 +81,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import java.util.IdentityHashMap
+import kotlin.time.Clock
+
+private const val PLAYLIST_CACHE_TTL_MS = 3 * 60 * 1000L
 
 class PlaylistViewModel(
     playlistId: String? = null,
@@ -195,7 +200,7 @@ class PlaylistViewModel(
             PlaylistChanges.flow.collect { changedId ->
                 val id = _playlistId.value ?: return@collect
                 val remoteId = database.dao().findPlaylistEntity(id)?.browseId ?: id
-                if (_playlistId.value == id && remoteId.removePrefix("VL") == changedId) loadPlaylist(id)
+                if (_playlistId.value == id && remoteId.removePrefix("VL") == changedId) loadPlaylist(id, forceRefresh = true)
             }
         }
         viewModelScope.launch {
@@ -301,8 +306,14 @@ class PlaylistViewModel(
 
                         val hadCachedPlaylist = loadLocalPlaylist(id, preferBrowseId = true)
                         val stored = database.dao().findPlaylistEntity(id)
+                        val cacheAgeMs =
+                            stored?.lastUpdateTime?.let { updated ->
+                                Clock.System.now().toEpochMilliseconds() -
+                                    updated.toInstant(TimeZone.UTC).toEpochMilliseconds()
+                            } ?: Long.MAX_VALUE
+                        val cacheFresh = cacheAgeMs in 0L until PLAYLIST_CACHE_TTL_MS
                         if (!forceRefresh && PlaybackNetworkStateStore.current.connected && hadCachedPlaylist &&
-                            stored?.hasCompleteStoredSongs(_durationSongs.value) == true
+                            cacheFresh && stored?.hasCompleteStoredSongs(_durationSongs.value) == true
                         ) {
                             return@launch
                         }
@@ -563,7 +574,7 @@ class PlaylistViewModel(
                                 publishLoadedSongs(remaining, _suggestions.value, _page.value?.hasMore == true) {
                                     _playlistTrackCount.intValue = remaining.size
                                 }
-                                loadPlaylist(playlistId)
+                                loadPlaylist(playlistId, forceRefresh = true)
                             } else {
                                 loadLocalPlaylist(playlistId, preferBrowseId = true)
                             }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,12 +40,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +62,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -70,9 +74,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
+import com.metrolist.shared.api.lyrics.AiProviderPresets
+import com.metrolist.shared.api.lyrics.AiTasteReading
+import com.metrolist.shared.api.lyrics.LyricsTranslationClient
+import com.metrolist.shared.settings.Settings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,9 +109,7 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.albums
 import com.metrolist.shared.generated.resources.artists
 import com.metrolist.shared.generated.resources.back
-import com.metrolist.shared.generated.resources.listening_clock
 import com.metrolist.shared.generated.resources.listening_fingerprint
-import com.metrolist.shared.generated.resources.listening_receipt
 import com.metrolist.shared.generated.resources.more_options_for
 import com.metrolist.shared.generated.resources.n_album
 import com.metrolist.shared.generated.resources.n_artist
@@ -152,12 +160,10 @@ import com.metrolist.shared.ui.statistics.ActivityHeatmap
 import com.metrolist.shared.ui.statistics.FingerprintChart
 import com.metrolist.shared.ui.statistics.HourlyActivityChart
 import com.metrolist.shared.ui.statistics.ListeningClockChart
-import com.metrolist.shared.ui.statistics.ListeningReceiptView
 import com.metrolist.shared.ui.statistics.ListeningReceiptDialog
 import com.metrolist.shared.ui.statistics.MusicTasteCard
 import com.metrolist.shared.ui.statistics.SimpWrappedBanner
 import com.metrolist.shared.ui.statistics.SimpWrappedDialog
-import com.metrolist.shared.ui.statistics.ReceiptLine
 import com.metrolist.shared.ui.statistics.StatisticsDateRange
 import com.metrolist.shared.ui.statistics.StatisticsDateRangePicker
 import com.metrolist.shared.ui.statistics.StatisticsPeriodMode
@@ -250,6 +256,7 @@ fun StatisticsScreen(
     onItemMenu: ((StatisticsItem) -> Unit)? = null,
     onOpenDetail: ((StatisticsDetail) -> Unit)? = null,
     onNavigateBack: (() -> Unit)? = null,
+    onSearchSuggestion: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     topContentPadding: Dp = 0.dp,
     bottomContentPadding: Dp = 0.dp,
@@ -445,11 +452,14 @@ fun StatisticsScreen(
                                         SimpWrappedBanner(
                                             onOpenWrapped = { showWrapped = true },
                                             onOpenReceipt = { showReceipt = true },
+                                            modifier = Modifier.padding(horizontal = 16.dp),
                                         )
                                         if (showWrapped) {
                                             SimpWrappedDialog(
                                                 state = state,
                                                 tasteProfile = tasteProfile,
+                                                exportLabel = exportLabel,
+                                                onExport = onExport,
                                                 onDismiss = { showWrapped = false },
                                             )
                                         }
@@ -457,6 +467,8 @@ fun StatisticsScreen(
                                             ListeningReceiptDialog(
                                                 state = state,
                                                 tasteProfile = tasteProfile,
+                                                exportLabel = exportLabel,
+                                                onExport = onExport,
                                                 onDismiss = { showReceipt = false },
                                             )
                                         }
@@ -464,6 +476,12 @@ fun StatisticsScreen(
                                     if (state.isLoading && !state.hasLoaded) {
                                         item { LoadingScreen(Modifier.fillMaxWidth().height(160.dp)) }
                                     } else {
+                                        item {
+                                            AiTasteReadingCard(
+                                                state = state,
+                                                onSearchSuggestion = onSearchSuggestion,
+                                            )
+                                        }
                                         item {
                                             StatisticsCarousel(trackCount(state.tracks.size), state.tracks, tracksState, onItemClick, {
                                                 openDetail(StatisticsDetail.TRACKS)
@@ -514,15 +532,32 @@ fun StatisticsScreen(
                                         item {
                                             StatisticsCard(
                                                 stringResource(Res.string.statistics_listening_habits),
-                                            ) { HourlyActivityChart(state.hourlyStats) }
-                                        }
-                                        item {
-                                            StatisticsCard(stringResource(Res.string.listening_clock)) {
-                                                val playsByHour =
-                                                    remember(state.hourlyStats) {
-                                                        (0..23).map { state.hourlyStats[it] ?: 0 }
-                                                    }
-                                                ListeningClockChart(playsByHour = playsByHour)
+                                            ) {
+                                                var activityMode by remember { mutableStateOf(0) }
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    modifier = Modifier.padding(bottom = 12.dp),
+                                                ) {
+                                                    ExpressiveFilterChip(
+                                                        selected = activityMode == 0,
+                                                        onClick = { activityMode = 0 },
+                                                        label = { Text("Hourly") },
+                                                    )
+                                                    ExpressiveFilterChip(
+                                                        selected = activityMode == 1,
+                                                        onClick = { activityMode = 1 },
+                                                        label = { Text("24h Clock") },
+                                                    )
+                                                }
+                                                if (activityMode == 0) {
+                                                    HourlyActivityChart(state.hourlyStats)
+                                                } else {
+                                                    val playsByHour =
+                                                        remember(state.hourlyStats) {
+                                                            (0..23).map { state.hourlyStats[it] ?: 0 }
+                                                        }
+                                                    ListeningClockChart(playsByHour = playsByHour)
+                                                }
                                             }
                                         }
                                         item {
@@ -544,50 +579,6 @@ fun StatisticsScreen(
                                                         )
                                                     }
                                                 FingerprintChart(current = fingerprint)
-                                            }
-                                        }
-                                        item {
-                                            StatisticsCard(stringResource(Res.string.listening_receipt)) {
-                                                val receiptLines =
-                                                    remember(state.tracks) {
-                                                        if (state.tracks.isNotEmpty()) {
-                                                            state.tracks.take(10).mapIndexed { index, item ->
-                                                                ReceiptLine(
-                                                                    plays = (10 - index).coerceAtLeast(1),
-                                                                    title = item.title,
-                                                                    artist = item.subtitle,
-                                                                    durationMs = 210000L,
-                                                                )
-                                                            }
-                                                        } else {
-                                                            listOf(
-                                                                ReceiptLine(
-                                                                    plays = 1,
-                                                                    title = "Play your first track",
-                                                                    artist = "SimpMetro",
-                                                                    durationMs = 180000L,
-                                                                ),
-                                                                ReceiptLine(
-                                                                    plays = 1,
-                                                                    title = "Explore music & artists",
-                                                                    artist = "SimpMetro",
-                                                                    durationMs = 200000L,
-                                                                ),
-                                                                ReceiptLine(
-                                                                    plays = 1,
-                                                                    title = "Receipt tracks update live",
-                                                                    artist = "SimpMetro",
-                                                                    durationMs = 240000L,
-                                                                ),
-                                                            )
-                                                        }
-                                                    }
-                                                ListeningReceiptView(
-                                                    lines = receiptLines,
-                                                    periodLabel = statisticsPeriodLabel(state),
-                                                    totalPlays = if (state.tracks.isEmpty()) 3 else state.totalPlays,
-                                                    totalTimeMs = if (state.tracks.isEmpty()) 620000L else state.totalTimeMs,
-                                                )
                                             }
                                         }
                                     }
@@ -635,6 +626,117 @@ fun StatisticsScreen(
                                 },
                                 text = { Text(shareLabel) },
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiTasteReadingCard(
+    state: StatisticsUiState,
+    onSearchSuggestion: ((String) -> Unit)?,
+) {
+    val provider = Settings.shared.lyricsAiProvider
+    val (apiKey, baseUrl) = Settings.shared.lyricsAiCredentials(provider)
+    val model = Settings.shared.lyricsAiModel
+    val preset = AiProviderPresets.find(provider)
+    val isReady = apiKey.isNotBlank() || preset?.keyless == true
+    val scope = rememberCoroutineScope()
+    var isLoading by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf<AiTasteReading?>(null) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    StatisticsCard("AI Taste Reading") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!isReady) {
+                Text(
+                    text = "Configure an AI provider & API key in Settings -> Lyrics & Translation to generate a personalized taste analysis and song picks.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                val canAnalyze = state.tracks.isNotEmpty() || state.artists.isNotEmpty()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (reading == null) "Get an AI summary of your listening vibe + track picks." else "Refreshed for current stats",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    Button(
+                        enabled = canAnalyze && !isLoading,
+                        onClick = {
+                            isLoading = true
+                            errorMsg = null
+                            val peakHour = state.hourlyStats.maxByOrNull { it.value }?.key
+                            val prompt =
+                                buildString {
+                                    appendLine("Total plays: ${state.totalPlays}, Total minutes: ${state.totalTimeMs / 60_000L}")
+                                    appendLine("Peak listening hour: ${peakHour?.let { "${it}:00" } ?: "Unknown"}")
+                                    appendLine("Top artists: ${state.artists.take(8).joinToString { it.title }}")
+                                    appendLine(
+                                        "Top tracks: ${
+                                            state.tracks.take(10).joinToString { track ->
+                                                if (track.subtitle.isNullOrBlank()) track.title else "${track.title} (${track.subtitle})"
+                                            }
+                                        }",
+                                    )
+                                }
+                            scope.launch {
+                                val result =
+                                    LyricsTranslationClient().analyzeMusicTaste(
+                                        summaryPrompt = prompt,
+                                        provider = provider,
+                                        apiKey = apiKey,
+                                        baseUrl = baseUrl,
+                                        model = model,
+                                    )
+                                result
+                                    .onSuccess { reading = it }
+                                    .onFailure { errorMsg = it.message ?: "Could not analyze listening taste." }
+                                isLoading = false
+                            }
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(if (reading == null) "Analyze My Taste" else "Refresh")
+                        }
+                    }
+                }
+                errorMsg?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                reading?.let { result ->
+                    Text(
+                        text = result.summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (result.suggestions.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            result.suggestions.forEach { trackQuery ->
+                                AssistChip(
+                                    onClick = { onSearchSuggestion?.invoke(trackQuery) },
+                                    label = { Text(trackQuery) },
+                                )
+                            }
                         }
                     }
                 }

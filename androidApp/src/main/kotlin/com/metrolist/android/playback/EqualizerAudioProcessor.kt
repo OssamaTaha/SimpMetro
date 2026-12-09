@@ -84,6 +84,8 @@ internal class EqualizerAudioProcessor(
 
     override fun onReset() {
         equalizer = null
+        effectsDsp?.reset()
+        effectsDsp = null
         configuredFormat = AudioProcessor.AudioFormat.NOT_SET
         gainReductionDb = 0f
     }

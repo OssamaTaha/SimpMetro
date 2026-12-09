@@ -96,6 +96,7 @@ object SongLikeState {
         private set
     private val voteSyncMutex = Mutex()
     private var importVoteChanges: MutableSet<String>? = null
+    private val recentlySyncedVotes = mutableMapOf<String, Pair<SongVote, Long>>()
     private val voteRevision = atomic(0L)
     private val remoteSyncGate = ReentrantLock()
     private val remoteSyncGeneration = LatestCallGate()
@@ -351,15 +352,25 @@ object SongLikeState {
         val savedOrder =
             if (Settings.shared.likedSongsOrderCustomized) savedCustomOrder(Settings.shared.likedSongsOrderAccount) else null
         val pending = pendingVotes().toMutableMap()
+        val now = Clock.System.now().toEpochMilliseconds()
+        recentlySyncedVotes.entries.removeAll { (_, synced) -> now - synced.second > RECENT_VOTE_GRACE_MILLIS }
         val locallyLikedIds = pending.filterValues { it == SongVote.LIKE }.keys + activeRefresh?.likedIds.orEmpty()
         val remoteIds = songs.mapTo(mutableSetOf(), SongItem::id)
         pending.entries.removeAll { (id, vote) ->
             (vote == SongVote.LIKE && id in remoteIds) || (vote == SongVote.INDIFFERENT && id !in remoteIds)
         }
         savePendingVotes(pending)
-        songs.filter { pending[it.id] == null }.forEach { removeDislike(it.id, sync = false) }
-        val pendingLikes = _likedSongsFlow.value.filter { it.isLocal || pending[it.id] == SongVote.LIKE }
-        val reconciledRemote = (pendingLikes + songs.filter { pending[it.id] == null }).distinctBy(SongItem::id)
+        val effectivePending =
+            pending +
+                recentlySyncedVotes
+                    .filterKeys { it !in pending }
+                    .mapValues { it.value.first }
+        songs.filter { effectivePending[it.id] == null }.forEach { removeDislike(it.id, sync = false) }
+        val pendingLikes =
+            _likedSongsFlow.value.filter {
+                (it.isLocal && Settings.shared.combineLocalAndYoutubeLiked) || effectivePending[it.id] == SongVote.LIKE
+            }
+        val reconciledRemote = (pendingLikes + songs.filter { effectivePending[it.id] == null }).distinctBy(SongItem::id)
         val snapshotIds = localSnapshot.mapTo(hashSetOf(), SongItem::id)
         val concurrentLikes =
             likedSongRecency
@@ -832,10 +843,13 @@ object SongLikeState {
                         allSucceeded = false
                         notifySyncFailure("votes", requestSession)
                     }
-                    if (succeeded && vote == SongVote.DISLIKE) {
+                    if (succeeded) {
                         remoteSyncGate.withLock {
                             if (Settings.shared.likedSongsOrderAccount == account && pendingVotes()[id] == vote) {
                                 savePendingVotes(pendingVotes() - id)
+                            }
+                            if (vote == SongVote.LIKE || vote == SongVote.INDIFFERENT) {
+                                recentlySyncedVotes[id] = vote to Clock.System.now().toEpochMilliseconds()
                             }
                         }
                     }
@@ -914,6 +928,7 @@ internal class LatestCallGate {
     fun isCurrent(candidate: Long): Boolean = generation.value == candidate
 }
 
+private const val RECENT_VOTE_GRACE_MILLIS = 30_000L
 private const val LIKED_ORDER_ACCOUNT_LABEL = "metrolist-liked-order-v1/account"
 
 private fun List<SongItem>.applyCustomOrder(order: List<String>?): List<SongItem> {

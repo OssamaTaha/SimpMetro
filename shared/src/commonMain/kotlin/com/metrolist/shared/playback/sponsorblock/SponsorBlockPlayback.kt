@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 
 suspend fun observeSponsorBlockSkipping(
     currentSong: StateFlow<SongItem?>,
@@ -17,11 +18,12 @@ suspend fun observeSponsorBlockSkipping(
     seekTo: (Long) -> Unit,
     onSkipped: () -> Unit,
     client: SponsorBlockClient = SponsorBlockClient.shared,
+    categories: Flow<Set<String>> = flowOf(sponsorBlockCategories),
 ) {
-    combine(currentSong, enabled) { song, active -> song to active }
+    combine(currentSong, enabled, categories) { song, active, activeCats -> Triple(song, active, activeCats) }
         .distinctUntilChanged()
-        .collectLatest { (song, active) ->
-            val segments = client.segments(song, active)
+        .collectLatest { (song, active, activeCats) ->
+            val segments = client.segments(song, active, activeCats)
             if (segments.isEmpty()) return@collectLatest
             var pendingTarget: Long? = null
             combine(currentPosition, isPlaying) { position, playing -> position to playing }.collect { (position, playing) ->

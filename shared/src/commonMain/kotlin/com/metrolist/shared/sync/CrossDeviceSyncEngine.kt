@@ -1,5 +1,6 @@
 package com.metrolist.shared.sync
 
+import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.shared.auth.AuthManager
 import com.metrolist.shared.constants.PlaylistSortType
 import com.metrolist.shared.constants.SongSortType
@@ -11,17 +12,21 @@ import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.db.entities.PlaylistSongMap
 import com.metrolist.shared.db.upsertHistorySong
 import com.metrolist.shared.db.withDatabaseTransaction
+import com.metrolist.shared.deviceconnect.DeviceCrypto
 import com.metrolist.shared.model.AlbumTiny
 import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.network.createHttpClient
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
@@ -61,10 +68,12 @@ object CrossDeviceSyncEngine {
     val pairedPeers = _pairedPeers.asStateFlow()
 
     var onNewDownloadsRequested: ((List<String>) -> Unit)? = null
+    var onSyncServerNeeded: (() -> Unit)? = null
     var localDatabaseProvider: (() -> MusicDatabase)? = null
     var localDownloadsProvider: (suspend () -> List<String>)? = null
     var localEndpointsProvider: (() -> List<String>)? = null
 
+    private val syncMutex = Mutex()
     private var autoSyncScope: CoroutineScope? = null
     private var periodicSyncJob: Job? = null
     private var debouncedSyncJob: Job? = null
@@ -79,14 +88,57 @@ object CrossDeviceSyncEngine {
         _pairedPeers.value = peers
     }
 
+    fun localSyncSecret(): String {
+        val existing = Settings.shared.crossDeviceSyncSecret.trim()
+        if (existing.length >= 12) return existing
+        val generated =
+            DeviceCrypto
+                .secureRandomBytes(8)
+                .joinToString("") { byte ->
+                    ((byte.toInt() and 0xFF) + 0x100).toString(16).substring(1)
+                }
+        Settings.shared.crossDeviceSyncSecret = generated
+        return generated
+    }
+
+    fun verifyIncomingSecret(provided: String): Boolean {
+        val candidate = provided.trim()
+        if (candidate.isBlank()) return false
+        val expected = localSyncSecret()
+        if (constantTimeEquals(candidate, expected)) return true
+        return _pairedPeers.value.any { it.syncSecret.isNotBlank() && constantTimeEquals(candidate, it.syncSecret) }
+    }
+
+    fun buildShareableSyncUri(endpoint: String): String =
+        "${normalizeEndpoint(endpoint)}?token=${localSyncSecret()}"
+
+    private fun constantTimeEquals(
+        a: String,
+        b: String,
+    ): Boolean {
+        if (a.length != b.length) return false
+        var diff = 0
+        for (i in a.indices) {
+            diff = diff or (a[i].code xor b[i].code)
+        }
+        return diff == 0
+    }
+
     fun rememberPairedPeer(
         deviceId: String,
         deviceName: String,
         endpoint: String,
+        syncSecret: String = "",
     ) {
-        val normalizedEndpoint = normalizeEndpoint(endpoint)
+        val (normalizedEndpoint, parsedSecret) = parseEndpointAndSecret(endpoint)
+        val effectiveSecret = syncSecret.ifBlank { parsedSecret }
         if (normalizedEndpoint.isBlank()) return
         val now = Clock.System.now().toEpochMilliseconds()
+        val previous =
+            _pairedPeers.value.firstOrNull {
+                (deviceId.isNotBlank() && it.deviceId == deviceId) ||
+                    normalizeEndpoint(it.endpoint) == normalizedEndpoint
+            }
         val updated =
             _pairedPeers.value
                 .filterNot {
@@ -98,6 +150,7 @@ object CrossDeviceSyncEngine {
                     deviceName = deviceName.ifBlank { normalizedEndpoint },
                     endpoint = normalizedEndpoint,
                     lastSyncedAt = now,
+                    syncSecret = effectiveSecret.ifBlank { previous?.syncSecret.orEmpty() },
                 )
         savePairedPeers(updated)
     }
@@ -148,10 +201,24 @@ object CrossDeviceSyncEngine {
         return true
     }
 
+    private fun parseEndpointAndSecret(raw: String): Pair<String, String> {
+        val trimmed = raw.trim()
+        val secret =
+            when {
+                "token=" in trimmed -> trimmed.substringAfter("token=").substringBefore('&').substringBefore('#').trim()
+                "#" in trimmed -> trimmed.substringAfter("#").trim()
+                else -> ""
+            }
+        val cleanEndpoint = normalizeEndpoint(trimmed.substringBefore('?').substringBefore('#'))
+        return cleanEndpoint to secret
+    }
+
     private fun normalizeEndpoint(peerEndpoint: String): String {
         val clean =
             peerEndpoint
                 .trim()
+                .substringBefore('?')
+                .substringBefore('#')
                 .removePrefix("http://")
                 .removePrefix("https://")
                 .substringBefore('/')
@@ -172,6 +239,7 @@ object CrossDeviceSyncEngine {
         deviceId: String,
         deviceName: String,
         downloadedIds: List<String> = emptyList(),
+        includeAuth: Boolean = true,
     ): CrossDeviceSyncPayload =
         withContext(Dispatchers.Default) {
             val dao = database.dao()
@@ -255,7 +323,7 @@ object CrossDeviceSyncEngine {
                 }
 
             val authSession =
-                if (Settings.shared.innerTubeCookie.isNotBlank()) {
+                if (includeAuth && Settings.shared.innerTubeCookie.isNotBlank()) {
                     SyncAuthSession(
                         cookie = Settings.shared.innerTubeCookie,
                         visitorData = Settings.shared.visitorData,
@@ -361,6 +429,13 @@ object CrossDeviceSyncEngine {
                     }
                 }
 
+                val seenEvents =
+                    dao
+                        .events()
+                        .first()
+                        .mapTo(mutableSetOf()) { existing ->
+                            Triple(existing.event.songId, toEpochMillis(existing.event.timestamp) / 1000L, existing.event.playTime)
+                        }
                 payload.history.forEach { h ->
                     val existing = dao.getSongById(h.songId)
                     if (existing == null) {
@@ -378,14 +453,18 @@ object CrossDeviceSyncEngine {
                             ),
                         )
                     }
-                    val event =
-                        Event(
-                            songId = h.songId,
-                            timestamp = toLocalDateTime(h.playedAt),
-                            playTime = h.playTimeMs.coerceAtLeast(0),
-                        )
-                    val eventId = dao.insert(event)
-                    if (eventId > 0) historyCount++
+                    val normalizedPlayTime = h.playTimeMs.coerceAtLeast(0)
+                    val dedupKey = Triple(h.songId, h.playedAt / 1000L, normalizedPlayTime)
+                    if (seenEvents.add(dedupKey)) {
+                        val event =
+                            Event(
+                                songId = h.songId,
+                                timestamp = toLocalDateTime(h.playedAt),
+                                playTime = normalizedPlayTime,
+                            )
+                        val eventId = dao.insert(event)
+                        if (eventId > 0) historyCount++
+                    }
                 }
 
                 payload.playlists.forEach { p ->
@@ -461,6 +540,17 @@ object CrossDeviceSyncEngine {
                 onDownloadsDiscovered(payload.downloadedSongIds)
             }
 
+            payload.preferences?.let { remotePrefs ->
+                val s = Settings.shared
+                runCatching { AudioQuality.valueOf(remotePrefs.audioQuality) }.getOrNull()?.let { q ->
+                    s.audioQuality = q.name
+                }
+                s.smartDownloadIncludePlaylists = remotePrefs.smartDownloadIncludePlaylists
+                s.smartDownloadWifiOnly = remotePrefs.smartDownloadWifiOnly
+                s.songCacheEnabled = remotePrefs.songCacheEnabled
+                s.preCacheNextSong = remotePrefs.preCacheNextSong
+            }
+
             val auth = payload.authSession
             if (auth != null && auth.cookie.isNotBlank() && Settings.shared.innerTubeCookie.isBlank()) {
                 Settings.shared.applyStringBatch(
@@ -475,7 +565,13 @@ object CrossDeviceSyncEngine {
                         "accountThumbnail" to auth.accountThumbnail,
                     ),
                 )
-                AuthManager().restorePersistedSession()
+                GlobalYouTube.updateSession(
+                    cookie = auth.cookie,
+                    visitorData = auth.visitorData.takeIf { it.isNotBlank() },
+                    dataSyncId = auth.dataSyncId.takeIf { it.isNotBlank() },
+                    authUser = auth.authUser.ifBlank { "0" },
+                    useLoginForBrowse = true,
+                )
             }
 
             CrossDeviceSyncResult(
@@ -493,75 +589,86 @@ object CrossDeviceSyncEngine {
         deviceId: String,
         deviceName: String,
         downloadedIds: List<String> = emptyList(),
+        manualSecret: String = "",
     ): Result<CrossDeviceSyncResult> =
-        withContext(Dispatchers.IO) {
-            if (_isSyncing.value) {
-                return@withContext Result.failure(IllegalStateException("Sync already in progress"))
-            }
-            _isSyncing.value = true
-            val normalized = normalizeEndpoint(peerEndpoint)
-            val displayTarget = normalized.ifBlank { peerEndpoint }
-            try {
-                _syncProgress.value =
-                    SyncProgress(
-                        active = true,
-                        peerName = displayTarget,
-                        stage = "Preparing library, history, and settings…",
-                        fraction = 0.15f,
-                    )
-                val url = "$normalized/sync/v1"
-                val localPayload = exportPayload(database, deviceId, deviceName, downloadedIds)
-
-                _syncProgress.value =
-                    SyncProgress(
-                        active = true,
-                        peerName = displayTarget,
-                        stage = "Syncing with $displayTarget…",
-                        fraction = 0.45f,
-                    )
-                val response =
-                    httpClient.post(url) {
-                        contentType(ContentType.Application.Json)
-                        setBody(json.encodeToString(localPayload))
+        syncMutex.withLock {
+            withContext(Dispatchers.IO) {
+                _isSyncing.value = true
+                val (normalized, uriSecret) = parseEndpointAndSecret(peerEndpoint)
+                val storedSecret =
+                    manualSecret.ifBlank { uriSecret }.ifBlank {
+                        _pairedPeers.value.firstOrNull { normalizeEndpoint(it.endpoint) == normalized }?.syncSecret.orEmpty()
                     }
-                val responseText = response.bodyAsText()
-                val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(responseText)
+                val displayTarget = normalized.ifBlank { peerEndpoint }
+                try {
+                    _syncProgress.value =
+                        SyncProgress(
+                            active = true,
+                            peerName = displayTarget,
+                            stage = "Preparing library, history, and settings…",
+                            fraction = 0.15f,
+                        )
+                    val url = "$normalized/sync/v1"
+                    val localPayload = exportPayload(database, deviceId, deviceName, downloadedIds, includeAuth = storedSecret.isNotBlank())
 
-                _syncProgress.value =
-                    SyncProgress(
-                        active = true,
-                        peerName = peerPayload.deviceName.ifBlank { displayTarget },
-                        stage = "Merging songs, playlists, history & downloads…",
-                        fraction = 0.80f,
-                    )
-                val mergeResult = mergePayload(database, peerPayload)
+                    _syncProgress.value =
+                        SyncProgress(
+                            active = true,
+                            peerName = displayTarget,
+                            stage = "Syncing with $displayTarget…",
+                            fraction = 0.45f,
+                        )
+                    val response =
+                        httpClient.post(url) {
+                            contentType(ContentType.Application.Json)
+                            if (storedSecret.isNotBlank()) {
+                                header("X-SimpMetro-Sync-Secret", storedSecret)
+                            }
+                            setBody(json.encodeToString(localPayload))
+                        }
+                    if (!response.status.isSuccess()) {
+                        error("Peer returned HTTP ${response.status.value}: ${response.bodyAsText().take(120)}")
+                    }
+                    val responseText = response.bodyAsText()
+                    val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(responseText)
 
-                rememberPairedPeer(
-                    deviceId = peerPayload.deviceId,
-                    deviceName = peerPayload.deviceName,
-                    endpoint = normalized,
-                )
+                    _syncProgress.value =
+                        SyncProgress(
+                            active = true,
+                            peerName = peerPayload.deviceName.ifBlank { displayTarget },
+                            stage = "Merging songs, playlists, history & downloads…",
+                            fraction = 0.80f,
+                        )
+                    val mergeResult = mergePayload(database, peerPayload)
 
-                _syncProgress.value =
-                    SyncProgress(
-                        active = false,
-                        peerName = peerPayload.deviceName.ifBlank { displayTarget },
-                        stage = "Sync complete",
-                        fraction = 1f,
+                    rememberPairedPeer(
+                        deviceId = peerPayload.deviceId,
+                        deviceName = peerPayload.deviceName,
+                        endpoint = normalized,
+                        syncSecret = storedSecret,
                     )
-                _lastSyncResult.value = mergeResult
-                Result.success(mergeResult)
-            } catch (e: Exception) {
-                val errorResult =
-                    CrossDeviceSyncResult(
-                        isSuccess = false,
-                        errorMessage = e.message ?: "Sync connection failed",
-                    )
-                _syncProgress.value = SyncProgress(active = false, peerName = displayTarget, stage = "", fraction = 0f)
-                _lastSyncResult.value = errorResult
-                Result.failure(e)
-            } finally {
-                _isSyncing.value = false
+
+                    _syncProgress.value =
+                        SyncProgress(
+                            active = false,
+                            peerName = peerPayload.deviceName.ifBlank { displayTarget },
+                            stage = "Sync complete",
+                            fraction = 1f,
+                        )
+                    _lastSyncResult.value = mergeResult
+                    Result.success(mergeResult)
+                } catch (e: Exception) {
+                    val errorResult =
+                        CrossDeviceSyncResult(
+                            isSuccess = false,
+                            errorMessage = e.message ?: "Sync connection failed",
+                        )
+                    _syncProgress.value = SyncProgress(active = false, peerName = displayTarget, stage = "", fraction = 0f)
+                    _lastSyncResult.value = errorResult
+                    Result.failure(e)
+                } finally {
+                    _isSyncing.value = false
+                }
             }
         }
 
@@ -617,16 +724,19 @@ object CrossDeviceSyncEngine {
         deviceId: String,
         deviceName: String,
         downloadedIds: List<String> = emptyList(),
+        includeAuth: Boolean = true,
     ): String =
-        withContext(Dispatchers.Default) {
-            val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(incomingJson)
-            mergePayload(database, peerPayload)
-            val responsePayload = exportPayload(database, deviceId, deviceName, downloadedIds)
-            json.encodeToString(responsePayload)
+        syncMutex.withLock {
+            withContext(Dispatchers.Default) {
+                val peerPayload = json.decodeFromString<CrossDeviceSyncPayload>(incomingJson)
+                mergePayload(database, peerPayload)
+                val responsePayload = exportPayload(database, deviceId, deviceName, downloadedIds, includeAuth = includeAuth)
+                json.encodeToString(responsePayload)
+            }
         }
 
     private fun toLocalDateTime(epochMillis: Long): LocalDateTime =
-        Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
+        Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.UTC)
 
-    private fun toEpochMillis(dateTime: LocalDateTime): Long = dateTime.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+    private fun toEpochMillis(dateTime: LocalDateTime): Long = dateTime.toInstant(TimeZone.UTC).toEpochMilliseconds()
 }

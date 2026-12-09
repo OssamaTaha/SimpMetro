@@ -361,12 +361,17 @@ class Settings(
     // Offline & Data Saver
     var offlineMode by preference("offline_mode", false)
     var dataSaverEnabled by preference("data_saver_enabled", false)
-    var autoDataSaverOnCellular by preference("auto_data_saver_on_cellular", true)
+    var autoDataSaverOnCellular by preference("auto_data_saver_on_cellular", false)
     var actOfflineOnCellular by preference("act_offline_on_cellular", false)
+
+    // Backup
+    var autoBackupTreeUri by preference("auto_backup_tree_uri", "")
 
     // Cross-Device Continuous Sync
     var pairedSyncPeersJson by preference("paired_sync_peers_json", "[]")
     var autoSyncPairedDevices by preference("auto_sync_paired_devices", true)
+    var crossDeviceSyncEnabled by preference("cross_device_sync_enabled", false)
+    var crossDeviceSyncSecret by preference("cross_device_sync_secret", "")
 
     var appLayout by preference(AppLayout.EXPRESS)
     var showMiniplayer by preference(false)
@@ -381,7 +386,7 @@ class Settings(
     var showExpressiveMiniPlayerPlaylistButton by preference(ShowExpressiveMiniPlayerPlaylistButtonKey, false)
     var showExpressiveMiniPlayerSubscribeButton by preference(ShowExpressiveMiniPlayerSubscribeButtonKey, false)
     var showExpressiveMiniPlayerLikeButton by preference(ShowExpressiveMiniPlayerLikeButtonKey, false)
-    var showExpressiveMiniPlayerProgress by preference(ShowExpressiveMiniPlayerProgressKey, false)
+    var showExpressiveMiniPlayerProgress by preference(ShowExpressiveMiniPlayerProgressKey, true)
     var expressiveMiniPlayerArtworkPlayback by preference(ExpressiveMiniPlayerArtworkPlaybackKey, false)
     var expressiveMiniPlayerCookieArtwork by preference(ExpressiveMiniPlayerCookieArtworkKey, true)
     var expressiveMiniPlayerShapeMotion by preference(ExpressiveMiniPlayerShapeMotionKey, true)
@@ -395,7 +400,9 @@ class Settings(
 
     val isPlayerCastButtonVisible: Boolean
         get() = castEnabled && showPlayerCastButton
-    var playerBackgroundStyle by preference(PlayerBackgroundStyle.SOLID)
+    var playerBackgroundStyle by preference(PlayerBackgroundStyle.GRADIENT)
+    var waveformSeekbarEnabled by preference("waveform_seekbar_enabled", false)
+    var liveLyricsCardEnabled by preference("live_lyrics_card_enabled", false)
     var sliderStyle by preference(SliderStyle.DEFAULT)
     var sliderTrackThicknessDp by preference(SliderTrackThicknessDpKey, 5f)
     var playbackSpeed by preference(PlaybackSpeedKey, 1f)
@@ -477,8 +484,6 @@ class Settings(
     var crossfadeEnabled by preference(false)
     var crossfadeDuration by preference(10f)
     var crossfadeGapless by preference(true)
-    var crossfadeDjMode by preference("crossfade_dj_mode", false)
-    var crossfadeSkipAlbum by preference("crossfade_skip_album", true)
     var sponsorBlockEnabled by preference(SponsorBlockEnabledKey, false)
     var sponsorBlockCategories by preference(
         "sponsorBlockCategories",
@@ -497,14 +502,11 @@ class Settings(
     var reverbPredelayMs by preference("reverb_predelay_ms", 28f)
     var reverbDamping by preference("reverb_damping", 0.35f)
     var reverbMix by preference("reverb_mix", 0.32f)
-    // Liquid Glass & Custom Hex Theme
-    var enableLiquidGlass by preference("enable_liquid_glass", true)
-    var customThemeColorHex by preference("custom_theme_color_hex", "")
+    // Liquid Glass
+    var enableLiquidGlass by preference("enable_liquid_glass", false)
     // Content & Library Parity
     var radioAudioOnly by preference("radio_audio_only", false)
-    var combineLocalAndYoutubeLiked by preference("combine_local_and_youtube_liked", false)
-    var keepYoutubePlaylistOffline by preference("keep_youtube_playlist_offline", false)
-    var backupDownloaded by preference("backup_downloaded", false)
+    var combineLocalAndYoutubeLiked by preference("combine_local_and_youtube_liked", true)
     var skipSilence by preference(false)
     var skipSilenceInstant by preference(false)
     var keepPausedOnSongChange by preference(KeepPausedOnSongChangeKey, false)
@@ -622,14 +624,15 @@ class Settings(
     var historyDuration by preference(30f)
     var historyPlaylistsEnabled by preference(HistoryPlaylistsEnabledKey, false)
     var ytmSync by preference(true)
-    var queueYouTubeHistoryWhenOffline by preference(false)
+    var queueYouTubeHistoryWhenOffline by preference(true)
     var queuedYouTubeHistoryJson by preference(QueuedYouTubeHistoryJsonKey, "")
     var downloadQueueJson by preference(DownloadQueueJsonKey, "")
     var defaultOpenTab by preference(DefaultOpenTabKey, "HOME")
     var showBottomNavHome by preference(ShowBottomNavHomeKey, true)
     var showBottomNavSearch by preference(ShowBottomNavSearchKey, true)
     var showBottomNavLibrary by preference(ShowBottomNavLibraryKey, true)
-    var showBottomNavSettings by preference(ShowBottomNavSettingsKey, true)
+    var showBottomNavDashboard by preference("show_bottom_nav_dashboard", false)
+    var showBottomNavSettings by preference(ShowBottomNavSettingsKey, false)
     var speedDialArtworkRefreshTimes by blobPreference(SpeedDialArtworkRefreshTimesKey)
     var speedDialSurprisePinned by preference(SpeedDialSurprisePinnedKey, false)
 
@@ -738,7 +741,7 @@ class Settings(
     var deviceConnectPairedDevices by preference("")
     var deviceConnectDefaultDeviceId by preference(DeviceConnectDefaultDeviceIdKey, "")
 
-    var swipeThumbnail by preference(false)
+    var swipeThumbnail by preference(true)
     var swipeSensitivity by preference(73f)
     var swipeToSong by preference(SwipeToSongKey, false)
     var swipeToRemoveSong by preference(SwipeToRemoveSongKey, false)

@@ -41,6 +41,7 @@ import com.metrolist.shared.playback.ffmpeg.DirectPlaybackCache
 import com.metrolist.shared.playback.ffmpeg.SabrInputStream
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.storage.audioCacheBudget
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import com.metrolist.shared.youtube.playback.toCachedFormatEntity
 import com.metrolist.shared.youtube.playback.withCachedFormat
@@ -348,13 +349,18 @@ class AudioCacheManager(
                 clientName = "local",
                 profileId = CACHED_AUDIO_PROFILE_ID,
                 requireBoundedRange = false,
-                allowPlaybackTrackingFallback = !song.isLocal && !song.isUploaded && !song.isPodcast && !song.id.startsWith("local_"),
+                allowPlaybackTrackingFallback = !song.isLocal && !song.isUploaded && !song.id.startsWith("local_"),
             ).withCachedFormat(database.dao().format(songId).first())
         }
 
     suspend fun prefetchPlayback(resource: PlaybackResource) {
         try {
-            if (Settings.shared.maxSongCacheSize == 0) return
+            if (Settings.shared.maxSongCacheSize == 0 ||
+                !Settings.shared.songCacheEnabled ||
+                (Settings.shared.cacheWifiOnly && PlaybackNetworkStateStore.rawCurrent.isCellular)
+            ) {
+                return
+            }
             val cacheResource = cacheableAudioResource(resource)?.takeIf { it.isDirectFile } ?: return
             if (isCached(cacheResource.musicVideoId ?: cacheResource.videoId)) return
             val configured = Settings.shared.maxSongCacheSize.toLong() * 1024L * 1024L
@@ -376,7 +382,12 @@ class AudioCacheManager(
         playbackInstanceId: Long = 0L,
         isCurrentSong: Boolean = false,
     ) = withContext(Dispatchers.IO) {
-        if (Settings.shared.maxSongCacheSize == 0) return@withContext
+        if (Settings.shared.maxSongCacheSize == 0 ||
+            !Settings.shared.songCacheEnabled ||
+            (Settings.shared.cacheWifiOnly && PlaybackNetworkStateStore.rawCurrent.isCellular)
+        ) {
+            return@withContext
+        }
         val generation = cacheGeneration.get()
         val sabrGeneration = sabrPlaybackCache.generation
         val sabrCandidate = sabrPlaybackCache.candidate(song.id)
@@ -550,12 +561,56 @@ class AudioCacheManager(
             migrateSharedCacheWebm()
             migrateDownloadsToConfiguredLocation()
             storageLock.all {
+                reindexOrphanedInternalDownloads()
                 listOf(KIND_CACHE, KIND_DOWNLOAD).forEach { sweepInternalAudio(it) }
                 pruneDownloadedArtwork()
             }
             // Fail the audit so the next startup retries the remaining legacy downloads.
             legacyImportFailure?.let { throw it }
         }
+
+    private suspend fun reindexOrphanedInternalDownloads() {
+        val dao = database.dao()
+        val indexed =
+            dao.cachedAudio().first().mapNotNullTo(mutableSetOf()) {
+                if (isContentUri(it.filePath)) null else runCatching { File(it.filePath).canonicalFile }.getOrNull()
+            }
+        val dir = internalDirectory(KIND_DOWNLOAD)
+        dir.listFiles()?.forEach { file ->
+            if (!file.isFile || file.name == ".nomedia" || file.length() <= 0L) return@forEach
+            val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return@forEach
+            if (canonical in indexed) return@forEach
+            val songId = file.name.substringBeforeLast('.')
+            if (songId.isBlank()) return@forEach
+            val song = dao.getSongById(songId) ?: return@forEach
+            val artist = song.orderedArtists.joinToString(", ") { it.name }.ifBlank { "Unknown" }
+            val nowMs = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
+            database.withDatabaseTransaction {
+                dao.upsert(
+                    CachedAudioEntity(
+                        songId = songId,
+                        title = song.title,
+                        artist = artist,
+                        album = song.album?.title ?: song.song.albumName,
+                        thumbnailUrl = song.thumbnailUrl,
+                        filePath = file.path,
+                        mimeType = song.format?.mimeType,
+                        fileSize = file.length(),
+                        cachedAt = nowMs,
+                        lastAccessedAt = nowMs,
+                        cacheLocation = "DOWNLOAD_$LOCATION_INTERNAL",
+                        kind = KIND_DOWNLOAD,
+                    ),
+                )
+                dao.updateDownloadedInfo(
+                    songId,
+                    true,
+                    Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(TimeZone.UTC),
+                )
+            }
+            Timber.tag(TAG).i("Re-indexed orphaned internal download songId=%s", songId)
+        }
+    }
 
     private suspend fun sweepInternalAudio(kind: String): Boolean {
         val indexed =

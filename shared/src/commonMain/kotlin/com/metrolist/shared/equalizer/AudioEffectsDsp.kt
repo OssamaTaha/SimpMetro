@@ -1,9 +1,9 @@
 package com.metrolist.shared.equalizer
 
 import com.metrolist.shared.settings.Settings
+import kotlin.concurrent.Volatile
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -36,6 +36,56 @@ enum class DelayPreset(
     DUB("Dub", 520, 0.58f, 0.35f),
 }
 
+data class AudioEffectsConfig(
+    val eightDEnabled: Boolean = false,
+    val eightDPeriodSec: Double = 8.0,
+    val eightDDir: Double = 1.0,
+    val delayEnabled: Boolean = false,
+    val delayTimeMs: Int = 380,
+    val delayFeedback: Float = 0.36f,
+    val delayMix: Float = 0.28f,
+    val reverbEnabled: Boolean = false,
+    val reverbRt60: Float = 1.8f,
+    val reverbPredelayMs: Float = 28f,
+    val reverbDamping: Float = 0.35f,
+    val reverbMix: Float = 0.32f,
+) {
+    val anyEnabled: Boolean
+        get() = eightDEnabled || delayEnabled || reverbEnabled
+
+    companion object {
+        fun fromSettings(settings: Settings = Settings.shared): AudioEffectsConfig =
+            AudioEffectsConfig(
+                eightDEnabled = settings.eightDAudioEnabled,
+                eightDPeriodSec = settings.eightDAudioPeriodSeconds.coerceIn(3f, 30f).toDouble(),
+                eightDDir = if (settings.eightDAudioDirection == EightDDirection.RIGHT_TO_LEFT.name) -1.0 else 1.0,
+                delayEnabled = settings.delayEffectEnabled,
+                delayTimeMs = settings.delayTimeMs.coerceIn(40, 2000),
+                delayFeedback = settings.delayFeedback.coerceIn(0f, 0.85f),
+                delayMix = settings.delayMix.coerceIn(0f, 1f),
+                reverbEnabled = settings.reverbEnabled,
+                reverbRt60 = settings.reverbRt60.coerceIn(0.2f, 5.0f),
+                reverbPredelayMs = settings.reverbPredelayMs.coerceIn(0f, 100f),
+                reverbDamping = settings.reverbDamping.coerceIn(0.05f, 0.95f),
+                reverbMix = settings.reverbMix.coerceIn(0f, 1f),
+            )
+    }
+}
+
+object AudioEffectsState {
+    @Volatile
+    var current: AudioEffectsConfig = AudioEffectsConfig()
+        private set
+
+    fun update(config: AudioEffectsConfig) {
+        current = config
+    }
+
+    fun refreshFromSettings(settings: Settings = Settings.shared) {
+        current = AudioEffectsConfig.fromSettings(settings)
+    }
+}
+
 /**
  * Lightweight KMP PCM-16 stereo DSP processor providing:
  * - 8D Audio spatial panning
@@ -47,6 +97,9 @@ class AudioEffectsDsp(
     private val channelCount: Int,
 ) {
     private var eightDPhase = 0.0
+    private var wasEightDEnabled = false
+    private var wasDelayEnabled = false
+    private var wasReverbEnabled = false
 
     // Delay buffers (max 2000ms stereo)
     private val maxDelaySamples = (sampleRate * 2).coerceAtLeast(1)
@@ -68,6 +121,9 @@ class AudioEffectsDsp(
     private val combIdxR = IntArray(4)
     private val combFilterL = FloatArray(4)
     private val combFilterR = FloatArray(4)
+    private var cachedReverbRt60 = -1f
+    private val combDecayL = FloatArray(4)
+    private val combDecayR = FloatArray(4)
 
     private val allpassDelays = intArrayOf(556, 441).map { ((it * sampleRate) / 44100).coerceAtLeast(16) }
     private val allpassBufL = allpassDelays.map { FloatArray(it) }
@@ -75,11 +131,13 @@ class AudioEffectsDsp(
     private val allpassIdxL = IntArray(2)
     private val allpassIdxR = IntArray(2)
 
-    fun reset() {
-        eightDPhase = 0.0
+    private fun clearDelayBuffers() {
         delayLeft.fill(0f)
         delayRight.fill(0f)
         delayWriteIdx = 0
+    }
+
+    private fun clearReverbBuffers() {
         predelayL.fill(0f)
         predelayR.fill(0f)
         predelayIdx = 0
@@ -95,32 +153,56 @@ class AudioEffectsDsp(
         allpassIdxR.fill(0)
     }
 
+    private fun ensureCombDecays(reverbRt60: Float) {
+        if (cachedReverbRt60 == reverbRt60) return
+        cachedReverbRt60 = reverbRt60
+        for (c in 0 until 4) {
+            combDecayL[c] = 10.0.pow((-3.0 * combDelaysL[c]) / (reverbRt60 * sampleRate)).toFloat().coerceIn(0.1f, 0.96f)
+            combDecayR[c] = 10.0.pow((-3.0 * combDelaysR[c]) / (reverbRt60 * sampleRate)).toFloat().coerceIn(0.1f, 0.96f)
+        }
+    }
+
+    fun reset() {
+        eightDPhase = 0.0
+        wasEightDEnabled = false
+        wasDelayEnabled = false
+        wasReverbEnabled = false
+        cachedReverbRt60 = -1f
+        clearDelayBuffers()
+        clearReverbBuffers()
+    }
+
     fun processPcm16(
         samples: ShortArray,
         sampleCount: Int,
-        settings: Settings = Settings.shared,
+        config: AudioEffectsConfig = AudioEffectsState.current,
     ) {
         if (channelCount < 2 || sampleCount <= 0) return
 
-        val eightDEnabled = settings.eightDAudioEnabled
-        val eightDPeriodSec = settings.eightDAudioPeriodSeconds.coerceIn(3f, 30f).toDouble()
-        val eightDDir =
-            if (settings.eightDAudioDirection == EightDDirection.RIGHT_TO_LEFT.name) -1.0 else 1.0
+        val eightDEnabled = config.eightDEnabled
+        val delayEnabled = config.delayEnabled
+        val reverbEnabled = config.reverbEnabled
 
-        val delayEnabled = settings.delayEffectEnabled
-        val delayTimeSamples = ((settings.delayTimeMs.coerceIn(40, 2000) / 1000f) * sampleRate).toInt().coerceIn(1, maxDelaySamples - 1)
-        val delayFeedback = settings.delayFeedback.coerceIn(0f, 0.85f)
-        val delayMix = settings.delayMix.coerceIn(0f, 1f)
+        if (!eightDEnabled && wasEightDEnabled) eightDPhase = 0.0
+        if (!delayEnabled && wasDelayEnabled) clearDelayBuffers()
+        if (!reverbEnabled && wasReverbEnabled) clearReverbBuffers()
+        wasEightDEnabled = eightDEnabled
+        wasDelayEnabled = delayEnabled
+        wasReverbEnabled = reverbEnabled
 
-        val reverbEnabled = settings.reverbEnabled
-        val reverbRt60 = settings.reverbRt60.coerceIn(0.2f, 5.0f)
-        val reverbPredelaySamples = ((settings.reverbPredelayMs.coerceIn(0f, 100f) / 1000f) * sampleRate).toInt().coerceIn(1, maxPredelaySamples - 1)
-        val reverbDamping = settings.reverbDamping.coerceIn(0.05f, 0.95f)
-        val reverbMix = settings.reverbMix.coerceIn(0f, 1f)
+        if (!config.anyEnabled) return
 
-        if (!eightDEnabled && !delayEnabled && !reverbEnabled) return
+        val phaseStep = (2.0 * PI) / (sampleRate * config.eightDPeriodSec) * config.eightDDir
+        val delayTimeSamples = ((config.delayTimeMs / 1000f) * sampleRate).toInt().coerceIn(1, maxDelaySamples - 1)
+        val delayFeedback = config.delayFeedback
+        val delayMix = config.delayMix
 
-        val phaseStep = (2.0 * PI) / (sampleRate * eightDPeriodSec) * eightDDir
+        val reverbPredelaySamples = ((config.reverbPredelayMs / 1000f) * sampleRate).toInt().coerceIn(1, maxPredelaySamples - 1)
+        val reverbDamping = config.reverbDamping
+        val reverbMix = config.reverbMix
+        if (reverbEnabled && reverbMix > 0.001f) {
+            ensureCombDecays(config.reverbRt60)
+        }
 
         var i = 0
         while (i + 1 < sampleCount) {
@@ -165,18 +247,16 @@ class AudioEffectsDsp(
                     val bufL = combBufL[c]
                     val idxL = combIdxL[c]
                     val outL = bufL[idxL]
-                    val decayL = 10.0.pow((-3.0 * combDelaysL[c]) / (reverbRt60 * sampleRate)).toFloat().coerceIn(0.1f, 0.96f)
                     combFilterL[c] = outL * (1f - reverbDamping) + combFilterL[c] * reverbDamping
-                    bufL[idxL] = (preL + combFilterL[c] * decayL).coerceIn(-1.5f, 1.5f)
+                    bufL[idxL] = (preL + combFilterL[c] * combDecayL[c]).coerceIn(-1.5f, 1.5f)
                     combIdxL[c] = (idxL + 1) % bufL.size
                     wetL += outL
 
                     val bufR = combBufR[c]
                     val idxR = combIdxR[c]
                     val outR = bufR[idxR]
-                    val decayR = 10.0.pow((-3.0 * combDelaysR[c]) / (reverbRt60 * sampleRate)).toFloat().coerceIn(0.1f, 0.96f)
                     combFilterR[c] = outR * (1f - reverbDamping) + combFilterR[c] * reverbDamping
-                    bufR[idxR] = (preR + combFilterR[c] * decayR).coerceIn(-1.5f, 1.5f)
+                    bufR[idxR] = (preR + combFilterR[c] * combDecayR[c]).coerceIn(-1.5f, 1.5f)
                     combIdxR[c] = (idxR + 1) % bufR.size
                     wetR += outR
                 }

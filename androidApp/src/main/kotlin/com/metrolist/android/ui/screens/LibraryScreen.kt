@@ -774,7 +774,10 @@ fun LibraryScreen(
                 isRefreshing = userRefreshing,
                 onRefresh = {
                     userRefreshing = true
-                    if (networkAvailable && !isLoadingNow) viewModel.refresh()
+                    if (networkAvailable) {
+                        com.metrolist.shared.state.SongLikeState.refreshLikesFromRemoteAsync()
+                        if (!isLoadingNow) viewModel.refresh(force = true)
+                    }
                 },
                 state = refreshState,
                 indicator = {

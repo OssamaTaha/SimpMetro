@@ -6,8 +6,10 @@ import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.albums
 import com.metrolist.shared.generated.resources.songs
+import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.ArtistItem
 import com.metrolist.shared.model.ArtistPageResult
+import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.model.YTItem
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +124,67 @@ suspend fun MusicDatabase.searchOfflineMedia(
                 .first()
                 .filter { it.name.contains(query, ignoreCase = true) }
                 .mapNotNull { loadOfflinePlaylistHeader(it.id, availableSongIds) }
+        songs.map { it.toSongItem() } + albums + artists + playlists
+    }
+}
+
+suspend fun MusicDatabase.searchLibraryMedia(
+    query: String,
+    availableSongIds: Set<String>? = null,
+): List<YTItem> {
+    if (query.isBlank()) return emptyList()
+    return withContext(Dispatchers.Default) {
+        val dao = dao()
+        val songs =
+            dao
+                .storedSearchSongs(query)
+                .first()
+                .filter { it.song.inLibrary != null || it.song.liked || it.isAvailableOffline(availableSongIds) }
+                .sortedByDescending { it.isAvailableOffline(availableSongIds) }
+                .take(40)
+        val albums =
+            dao
+                .albumsByNameAsc(includeBookmarked = true)
+                .first()
+                .filter {
+                    it.title.contains(query, ignoreCase = true) ||
+                        it.artists.any { artist -> artist.name.contains(query, ignoreCase = true) }
+                }.take(15)
+                .map { album ->
+                    AlbumItem(
+                        id = album.id,
+                        title = album.title,
+                        thumbnail = album.album.thumbnailUrl,
+                        artists = album.artists.map { ArtistTiny(it.id, it.name, it.thumbnailUrl) },
+                        year = album.album.year?.toString(),
+                        playlistId = album.album.playlistId,
+                        isExplicit = album.album.explicit,
+                        songCount = album.album.songCount.takeIf { it > 0 },
+                        duration = album.album.duration.takeIf { it > 0 }?.toLong(),
+                    )
+                }
+        val artists =
+            dao
+                .artistsByNameAsc(includeBookmarked = true)
+                .first()
+                .filter { it.artist.name.contains(query, ignoreCase = true) }
+                .take(15)
+                .map { artist ->
+                    ArtistItem(
+                        id = artist.id,
+                        title = artist.artist.name,
+                        thumbnail = artist.artist.thumbnailUrl,
+                        channelId = artist.artist.channelId,
+                        isSubscribed = artist.artist.bookmarkedAt != null,
+                    )
+                }
+        val playlists =
+            dao
+                .allPlaylists()
+                .first()
+                .filter { it.name.contains(query, ignoreCase = true) }
+                .take(15)
+                .map { it.toOfflinePlaylistHeader(it.id) }
         songs.map { it.toSongItem() } + albums + artists + playlists
     }
 }

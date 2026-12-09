@@ -207,6 +207,7 @@ fun MetroEqScreen(
                 ProfilesPage(
                     error = importError,
                     onImportFile = pickFile,
+                    isAudioProcessingAvailable = isAudioProcessingAvailable,
                     onSearchAutoEq =
                         if (allowAutoEqSearch) {
                             { searchingAutoEq = true }
@@ -223,6 +224,7 @@ fun MetroEqScreen(
 private fun ProfilesPage(
     error: StringResource?,
     onImportFile: (() -> Unit)?,
+    isAudioProcessingAvailable: Boolean,
     onSearchAutoEq: (() -> Unit)?,
 ) {
     var meter by remember {
@@ -457,7 +459,9 @@ private fun ProfilesPage(
                 }
             }
         }
-        AudioEffectsSection()
+        if (isAudioProcessingAvailable) {
+            AudioEffectsSection()
+        }
         Text(
             stringResource(Res.string.equalizer_usage_warning),
             style = MaterialTheme.typography.bodySmall,

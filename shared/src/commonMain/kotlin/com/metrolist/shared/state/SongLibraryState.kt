@@ -1,6 +1,7 @@
 package com.metrolist.shared.state
 
 import com.metrolist.innertubex.models.YouTubeClient
+import com.metrolist.shared.auth.YouTubeSyncState
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.syncRemoteLibraryItems
 import com.metrolist.shared.model.SongItem
@@ -34,20 +35,36 @@ object SongLibraryState {
         val saved = !isInLibrary(song)
         choices.update { it + (song.id to saved) }
         scope.launch {
-            try {
-                val database = KoinPlatform.getKoin().get<MusicDatabase>()
-                database.setSongInLibrary(song, saved, Clock.System.now().toLocalDateTime(TimeZone.UTC))
-                val token = if (saved) song.libraryAddToken else song.libraryRemoveToken
-                val innerTube = GlobalInnerTube.instance
-                if (token != null && innerTube.hasSapCookieAuth()) {
-                    val response = innerTube.feedback(YouTubeClient.WEB_REMIX, listOf(token))
-                    check(response.status.isSuccess()) { "Library feedback failed with HTTP ${response.status.value}" }
+            syncToggle(song, saved)
+        }
+    }
+
+    private suspend fun syncToggle(
+        song: SongItem,
+        saved: Boolean,
+    ) {
+        val opKey = "library-song:${song.id}"
+        try {
+            val database = KoinPlatform.getKoin().get<MusicDatabase>()
+            val existingEntity = database.dao().getSongById(song.id)?.song
+            database.setSongInLibrary(song, saved, Clock.System.now().toLocalDateTime(TimeZone.UTC))
+            val token =
+                if (saved) {
+                    song.libraryAddToken ?: existingEntity?.libraryAddToken
+                } else {
+                    song.libraryRemoveToken ?: existingEntity?.libraryRemoveToken
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                YtLogger.e(TAG, "Could not update the library", e)
+            val innerTube = GlobalInnerTube.instance
+            if (token != null && innerTube.hasSapCookieAuth()) {
+                val response = innerTube.feedback(YouTubeClient.WEB_REMIX, listOf(token))
+                check(response.status.isSuccess()) { "Library feedback failed with HTTP ${response.status.value}" }
+                YouTubeSyncState.succeeded(opKey)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            YtLogger.e(TAG, "Could not update the library", e)
+            YouTubeSyncState.failed(opKey) { syncToggle(song, saved) }
         }
     }
 }

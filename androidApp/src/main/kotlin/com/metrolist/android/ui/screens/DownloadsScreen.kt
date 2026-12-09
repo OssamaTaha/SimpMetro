@@ -3,6 +3,7 @@
 package com.metrolist.android.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,16 +19,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,10 +58,15 @@ import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.playback.DownloadFailureCode
 import com.metrolist.android.playback.DownloadQueueState
 import com.metrolist.android.playback.DownloadRequest
+import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.android.playback.isRunnable
 import com.metrolist.android.playback.smartdownload.SmartDownloadWorker
 import com.metrolist.android.ui.screens.settings.SettingsSubScreen
+import com.metrolist.shared.constants.SongSortType
+import com.metrolist.shared.db.MusicDatabase
+import com.metrolist.shared.db.entities.toSongItem
+import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.continue_action
 import com.metrolist.shared.generated.resources.dismiss
@@ -92,13 +104,19 @@ import org.koin.compose.koinInject
 @Composable
 fun DownloadsScreen(onNavigateBack: () -> Unit) {
     val manager: SongDownloadManager = koinInject()
+    val database: MusicDatabase = koinInject()
+    val playerConnection = LocalPlayerConnection.current
     val requests by manager.requests.collectAsStateWithLifecycle()
     val visible = remember(requests) { requests.pendingDownloads() }
+    val downloadedSongs by remember(database) {
+        database.dao().downloadedSongs(SongSortType.CREATE_DATE, descending = true)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val downloadedItems = remember(downloadedSongs) { downloadedSongs.map { it.toSongItem() } }
     val context = LocalContext.current
     val workInfos by remember(context) {
         WorkManager.getInstance(context).getWorkInfosByTagFlow(SmartDownloadWorker::class.java.name)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val isSyncing = remember(workInfos) { workInfos.any { !it.state.isFinished } }
+    val isSyncing = remember(workInfos) { workInfos.any { it.state == androidx.work.WorkInfo.State.RUNNING } }
 
     SettingsSubScreen(
         title = stringResource(Res.string.downloads),
@@ -123,60 +141,130 @@ fun DownloadsScreen(onNavigateBack: () -> Unit) {
         },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            if (Settings.shared.smartDownloadEnabled) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(Res.string.smart_downloads),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            stringResource(Res.string.smart_downloads_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            SmartDownloadWorker.triggerImmediate(
-                                context,
-                                quota = Settings.shared.smartDownloadQuota,
-                                storageLimitGb = Settings.shared.smartDownloadStorageLimitGb,
-                            )
-                        },
-                        enabled = !isSyncing,
-                        modifier = Modifier.padding(start = 8.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            if (isSyncing) {
-                                stringResource(
-                                    Res.string.smart_downloads_syncing,
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                stringResource(Res.string.smart_downloads),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                stringResource(Res.string.smart_downloads_description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                SmartDownloadWorker.triggerImmediate(
+                                    context,
+                                    quota = Settings.shared.smartDownloadQuota,
+                                    storageLimitGb = Settings.shared.smartDownloadStorageLimitGb,
                                 )
-                            } else {
-                                stringResource(Res.string.smart_downloads_sync_now)
                             },
-                        )
+                            enabled = !isSyncing,
+                            modifier = Modifier.padding(start = 8.dp),
+                        ) {
+                            Text(
+                                if (isSyncing) {
+                                    stringResource(
+                                        Res.string.smart_downloads_syncing,
+                                    )
+                                } else {
+                                    stringResource(Res.string.smart_downloads_sync_now)
+                                },
+                            )
+                        }
                     }
                 }
             }
 
-            if (visible.isEmpty()) {
+            if (visible.isEmpty() && downloadedItems.isEmpty()) {
                 DownloadsEmptyState()
             } else {
+                val downloadsTitle = stringResource(Res.string.downloads)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(bottom = LocalMiniPlayerBottomInset.current + 16.dp),
                 ) {
-                    items(visible, key = { it.song.id }) { request ->
-                        DownloadQueueRow(request, manager, Modifier.animateItem())
+                    if (visible.isNotEmpty()) {
+                        items(visible, key = { "queue_${it.song.id}" }) { request ->
+                            DownloadQueueRow(request, manager, Modifier.animateItem())
+                        }
+                    }
+                    if (downloadedItems.isNotEmpty()) {
+                        item(key = "downloaded_header") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "$downloadsTitle (${downloadedItems.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        playerConnection?.shuffleQueue(downloadedItems, downloadsTitle)
+                                    },
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Icon(
+                                        imageVector = MetrolistIcons.Rounded.Shuffle,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Shuffle all")
+                                }
+                            }
+                        }
+                        itemsIndexed(downloadedItems, key = { _, song -> "done_${song.id}" }) { index, song ->
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            playerConnection?.playQueue(downloadedItems, index, downloadsTitle)
+                                        }.padding(vertical = 8.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                AsyncImage(
+                                    url = song.thumbnail,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = song.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = song.artists.joinToString { it.name },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

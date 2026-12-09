@@ -10,6 +10,7 @@ package com.metrolist.shared.ui.design.expressive.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -207,8 +208,9 @@ fun ExpressiveMiniPlayer(
         onClick = onExpand,
         cornerRadius = ExpressiveMiniPlayerCornerRadius,
         expressive = true,
-        color = containerColor,
-        elevation = 3.dp,
+        color = if (settings.enableLiquidGlass) containerColor.copy(alpha = 0.78f) else containerColor,
+        border = if (settings.enableLiquidGlass) BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)) else null,
+        elevation = if (settings.enableLiquidGlass) 10.dp else 3.dp,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp)) {
             val controlsMaxWidth = maxWidth * 0.5f
@@ -431,7 +433,7 @@ private fun ExpressiveMiniButton(
     Box(
         modifier =
             Modifier
-                .size(36.dp)
+                .size(44.dp)
                 .tvFocusHighlight(CircleShape, scale = 1f)
                 .clip(CircleShape)
                 .background(background)

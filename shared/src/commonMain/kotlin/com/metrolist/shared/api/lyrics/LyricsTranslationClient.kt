@@ -60,6 +60,11 @@ data class AiLyricsProbeResult(
     val translatedSample: String? = null,
 )
 
+data class AiTasteReading(
+    val summary: String,
+    val suggestions: List<String>,
+)
+
 class LyricsTranslationClient(
     private val httpClient: HttpClient = createHttpClient(),
     private val modelCatalog: AiModelCatalog = AiModelCatalog(httpClient),
@@ -86,6 +91,71 @@ class LyricsTranslationClient(
             onModelSelected = { verifiedModel = it },
         ).map { verifiedModel }
     }
+
+    suspend fun analyzeMusicTaste(
+        summaryPrompt: String,
+        provider: String,
+        apiKey: String,
+        baseUrl: String,
+        model: String,
+    ): Result<AiTasteReading> =
+        try {
+            val preset = AiProviderPresets.find(provider)
+            val effectiveModel = if (preset?.keyless == true) model.ifBlank { preset.defaultModel } else model
+            validateAiCredentials(provider, apiKey, effectiveModel, baseUrl)?.let { return Result.failure(it) }
+            val schema =
+                buildJsonObject {
+                    put("type", JsonPrimitive("object"))
+                    put(
+                        "properties",
+                        buildJsonObject {
+                            put("summary", buildJsonObject { put("type", JsonPrimitive("string")) })
+                            put(
+                                "suggestions",
+                                buildJsonObject {
+                                    put("type", JsonPrimitive("array"))
+                                    put("items", buildJsonObject { put("type", JsonPrimitive("string")) })
+                                },
+                            )
+                        },
+                    )
+                    put("required", JsonArray(listOf(JsonPrimitive("summary"), JsonPrimitive("suggestions"))))
+                    put("additionalProperties", JsonPrimitive(false))
+                }
+            val raw =
+                requestStructuredAi(
+                    provider = provider,
+                    apiKey = apiKey,
+                    baseUrl = baseUrl,
+                    model = effectiveModel,
+                    systemPrompt =
+                        "You are a concise, insightful music critic. Given the listener's top tracks, artists, " +
+                            "and peak listening hour, write a friendly 2-3 sentence personality taste reading in " +
+                            "`summary` and provide 4 specific 'Song - Artist' track recommendations in `suggestions`.",
+                    userPrompt = summaryPrompt,
+                    schemaName = "music_taste_reading",
+                    schema = schema,
+                    maxTokens = 512,
+                    temperature = 0.6,
+                ).getOrThrow()
+            val obj = parseJsonObjectPayload(raw) ?: return Result.failure(IllegalStateException("Invalid AI taste response"))
+            val summary = obj["summary"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val suggestions =
+                obj["suggestions"]
+                    ?.jsonArray
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotBlank) }
+                    ?.take(5)
+                    .orEmpty()
+            if (summary.isBlank()) {
+                Result.failure(IllegalStateException("Empty taste reading"))
+            } else {
+                Result.success(AiTasteReading(summary = summary, suggestions = suggestions))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
 
     private suspend fun validateAiCredentials(
         provider: String,

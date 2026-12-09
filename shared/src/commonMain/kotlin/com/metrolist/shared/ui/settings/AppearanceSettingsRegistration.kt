@@ -97,6 +97,13 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             ) { id ->
                 settings.themeMode = ThemeMode.valueOf(id)
             }
+            switch(
+                id = "autoPureBlack",
+                title = "Pure black in dark mode",
+                description = "Use true black backgrounds automatically when following system dark theme",
+                checked = settings.autoPureBlack,
+                enabled = selectedThemeMode == ThemeMode.AUTO,
+            ) { settings.autoPureBlack = it }
             val appIconChoices = host.hostChoices[SettingsHostChoice.APP_ICON].orEmpty()
             if (appIconChoices.isNotEmpty()) {
                 val selectedIconLabel = appIconChoices.firstOrNull { it.id == settings.appIcon }?.label
@@ -415,6 +422,20 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     settings.defaultOpenTab =
                         normalizeDefaultOpenTab(settings.defaultOpenTab, settings.showBottomNavHome, settings.showBottomNavSearch, it)
                 }
+                if (host.platform == SettingsPlatform.ANDROID) {
+                    switch(
+                        id = "showDashboardTab",
+                        title = "Show Dashboard tab",
+                        description = "Pin listening statistics & Wrapped to the navigation bar",
+                        checked = settings.showBottomNavDashboard,
+                    ) { settings.showBottomNavDashboard = it }
+                    switch(
+                        id = "showSettingsTab",
+                        title = "Show Settings tab",
+                        description = "Pin Settings directly in the navigation bar (also in Account menu)",
+                        checked = settings.showBottomNavSettings,
+                    ) { settings.showBottomNavSettings = it }
+                }
                 val tabChoices =
                     buildList {
                         if (settings.showBottomNavHome) add(SettingsChoice("HOME", stringResource(Res.string.home)))
@@ -594,20 +615,17 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 )
             } else {
                 listOf(
-                    SettingsChoice(PlayerType.MODERN.name, stringResource(Res.string.player_type_modern)),
-                    SettingsChoice(PlayerType.VINTAGE.name, stringResource(Res.string.player_type_vintage)),
-                    SettingsChoice(PlayerType.CLASSIC.name, stringResource(Res.string.player_type_classic)),
-                    SettingsChoice(PlayerType.APPLE_MUSIC.name, "Apple Music"),
-                    SettingsChoice(PlayerType.SOUNDCLOUD.name, "SoundCloud"),
-                    SettingsChoice(PlayerType.SPOTIFY.name, "Spotify"),
                     SettingsChoice(PlayerType.M3_EXPRESSIVE.name, "Material 3 Expressive"),
+                    SettingsChoice(PlayerType.MODERN.name, stringResource(Res.string.player_type_modern)),
+                    SettingsChoice(PlayerType.CLASSIC.name, stringResource(Res.string.player_type_classic)),
+                    SettingsChoice(PlayerType.VINTAGE.name, stringResource(Res.string.player_type_vintage)),
                 )
             }
         val selectedPlayerType =
-            if (host.platform == SettingsPlatform.DESKTOP && settings.playerType == PlayerType.CLASSIC) {
-                PlayerType.VINTAGE
-            } else {
-                settings.playerType
+            when {
+                host.platform == SettingsPlatform.DESKTOP && settings.playerType == PlayerType.CLASSIC -> PlayerType.VINTAGE
+                settings.playerType in setOf(PlayerType.APPLE_MUSIC, PlayerType.SOUNDCLOUD, PlayerType.SPOTIFY) -> PlayerType.M3_EXPRESSIVE
+                else -> settings.playerType
             }
         val playerBackgroundChoices =
             buildList {
@@ -686,6 +704,14 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     title = stringResource(Res.string.use_rounded_rect_play_button),
                     checked = settings.useRoundedRectPlayButton,
                 ) { settings.useRoundedRectPlayButton = it }
+                if (host.platform != SettingsPlatform.DESKTOP) {
+                    switch(
+                        id = "liveLyricsCard",
+                        title = "Live lyrics preview card",
+                        description = "Show the active synced lyric line below player controls",
+                        checked = settings.liveLyricsCardEnabled,
+                    ) { settings.liveLyricsCardEnabled = it }
+                }
                 if (host.platform == SettingsPlatform.DESKTOP) {
                     switch(
                         id = "cropAlbumArt",
@@ -711,6 +737,14 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 ) { settings.playerBackgroundStyle = PlayerBackgroundStyle.valueOf(it) }
             }
             group("progress", stringResource(Res.string.progress_bar)) {
+                if (host.platform != SettingsPlatform.DESKTOP) {
+                    switch(
+                        id = "waveformSeekbar",
+                        title = "Waveform seekbar",
+                        description = "Show a song-colored waveform progress bar on Now Playing",
+                        checked = settings.waveformSeekbarEnabled,
+                    ) { settings.waveformSeekbarEnabled = it }
+                }
                 choice(
                     id = "sliderStyle",
                     title = stringResource(Res.string.slider_style),

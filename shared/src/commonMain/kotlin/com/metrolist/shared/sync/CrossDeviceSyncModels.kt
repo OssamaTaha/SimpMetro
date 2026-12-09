@@ -116,6 +116,7 @@ data class PairedSyncPeer(
     val deviceName: String,
     val endpoint: String,
     val lastSyncedAt: Long = 0L,
+    val syncSecret: String = "",
 )
 
 data class SyncProgress(

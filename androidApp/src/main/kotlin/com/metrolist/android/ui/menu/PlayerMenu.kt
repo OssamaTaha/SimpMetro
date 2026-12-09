@@ -17,26 +17,36 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,11 +59,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.metrolist.android.LocalListenTogetherManager
 import com.metrolist.android.LocalPlaylistAdder
@@ -93,13 +106,17 @@ import com.metrolist.shared.generated.resources.unknown
 import com.metrolist.shared.generated.resources.unknown_artist
 import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.listentogether.ListenTogetherRoomRole
+import com.metrolist.shared.model.SongComment
 import com.metrolist.shared.model.previewAspectRatio
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.displayName
 import com.metrolist.shared.settings.targetHeight
+import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PlayerMenuActionGroup
 import com.metrolist.shared.ui.components.PlayerMenuPrimaryActions
@@ -187,6 +204,18 @@ fun PlayerMenu(
     val menuSheetState = rememberModalSheetState()
     var showPlaybackSpeed by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var showComments by remember { mutableStateOf(false) }
+    if (showComments) {
+        SongCommentsSheet(
+            songId = currentSong?.id,
+            songTitle = songTitle,
+            onDismiss = {
+                showComments = false
+                onDismiss()
+            },
+        )
+        return
+    }
     if (showEqualizer) {
         EqualizerDialog(
             onDismiss = { if (isTv) showEqualizer = false else onDismiss() },
@@ -424,6 +453,23 @@ fun PlayerMenu(
                                                     onClick = onShowSongDetails,
                                                 ),
                                             )
+                                            if (currentSong != null) {
+                                                add(
+                                                    PlayerMenuAction(
+                                                        icon = MetrolistIcons.AutoMirrored.Outlined.FormatListBulleted,
+                                                        title = "Comments",
+                                                        onClick = {
+                                                            if (isTv) {
+                                                                showComments = true
+                                                            } else {
+                                                                coroutineScope.launch {
+                                                                    if (menuSheetState.hide()) showComments = true
+                                                                }
+                                                            }
+                                                        },
+                                                    ),
+                                                )
+                                            }
                                         },
                                 )
                             }
@@ -669,3 +715,183 @@ private fun MusicVideoQuality.displayName(): String =
         MusicVideoQuality.P2160 -> "4K (2160p)"
         else -> stringResource(Res.string.music_video_quality_resolution, name.drop(1))
     }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SongCommentsSheet(
+    songId: String?,
+    songTitle: String,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val networkState by PlaybackNetworkStateStore.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var comments by remember(songId) { mutableStateOf<List<SongComment>>(emptyList()) }
+    var continuation by remember(songId) { mutableStateOf<String?>(null) }
+    var isLoading by remember(songId) { mutableStateOf(true) }
+    var isLoadingMore by remember(songId) { mutableStateOf(false) }
+
+    LaunchedEffect(songId, networkState.connected) {
+        if (songId.isNullOrBlank() || !networkState.connected) {
+            isLoading = false
+            return@LaunchedEffect
+        }
+        isLoading = true
+        val page = GlobalYouTubeRepository.instance.getSongComments(songId)
+        comments = page.comments
+        continuation = page.continuation
+        isLoading = false
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 240.dp, max = 560.dp)
+                    .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Comments",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = songTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(Res.string.back))
+                }
+            }
+            HorizontalDivider()
+
+            when {
+                !networkState.connected -> {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Comments are unavailable while offline.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                isLoading -> {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+
+                comments.isEmpty() -> {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No comments found or comments are disabled for this track.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                    ) {
+                        items(comments, key = { it.id }) { comment ->
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    AsyncImage(
+                                        url = comment.authorAvatarUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(32.dp).clip(CircleShape),
+                                    )
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = comment.author,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (comment.publishedTime.isNotBlank()) {
+                                                Text(
+                                                    text = comment.publishedTime,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = comment.text,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        if (comment.likeCount.isNotBlank()) {
+                                            Text(
+                                                text = "♥ ${comment.likeCount}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (!continuation.isNullOrBlank()) {
+                            item(key = "load_more_comments") {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    OutlinedButton(
+                                        enabled = !isLoadingMore && !songId.isNullOrBlank(),
+                                        onClick = {
+                                            val id = songId ?: return@OutlinedButton
+                                            val next = continuation ?: return@OutlinedButton
+                                            isLoadingMore = true
+                                            scope.launch {
+                                                val page = GlobalYouTubeRepository.instance.getSongComments(id, next)
+                                                comments = (comments + page.comments).distinctBy { it.id }
+                                                continuation = page.continuation
+                                                isLoadingMore = false
+                                            }
+                                        },
+                                    ) {
+                                        Text(if (isLoadingMore) "Loading..." else "Load more")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

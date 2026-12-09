@@ -106,6 +106,8 @@ class MainActivity : ComponentActivity() {
         const val ACTION_PLAYLIST_IMPORT = "com.metrolist.music.action.PLAYLIST_IMPORT"
         const val EXTRA_IMPORT_RESULT_MESSAGE = "import_result_message"
         const val ACTION_DOWNLOADS = "com.metrolist.music.action.DOWNLOADS"
+        const val ACTION_STATISTICS = "com.metrolist.music.action.STATISTICS"
+        const val ACTION_LIKED_SONGS = "com.metrolist.music.action.LIKED_SONGS"
         const val ACTION_LISTEN_TOGETHER = "com.metrolist.music.action.LISTEN_TOGETHER"
         const val ACTION_LIBRARY = "com.metrolist.music.action.LIBRARY"
         const val ACTION_UPDATES = "com.metrolist.music.action.UPDATES"

@@ -304,8 +304,10 @@ internal fun shouldRequestQueueVideo(
     isLocal: Boolean = false,
     isPodcast: Boolean = false,
     videoPlaybackEnabled: Boolean = true,
+    isRadioQueue: Boolean = false,
+    radioAudioOnly: Boolean = false,
 ): Boolean {
-    if (!videoPlaybackEnabled || isLocal) return false
+    if (!videoPlaybackEnabled || isLocal || (isRadioQueue && radioAudioOnly)) return false
     return isVideoModeActive ?: (isVideoSong && !isPodcast)
 }
 
@@ -322,6 +324,8 @@ internal fun isQueuePlaybackModeCurrent(
     requestedWantVideo: Boolean,
     currentVideoViewerVisible: Boolean,
     videoPlaybackEnabled: Boolean = true,
+    isRadioQueue: Boolean = false,
+    radioAudioOnly: Boolean = false,
 ): Boolean =
     requestedWantVideo ==
         shouldRequestQueueVideo(
@@ -330,6 +334,8 @@ internal fun isQueuePlaybackModeCurrent(
             isLocal = song.isLocal || song.id.startsWith("local_"),
             isPodcast = song.isPodcast,
             videoPlaybackEnabled = videoPlaybackEnabled,
+            isRadioQueue = isRadioQueue,
+            radioAudioOnly = radioAudioOnly,
         )
 
 internal fun shouldResolveMusicTrackCounterpart(

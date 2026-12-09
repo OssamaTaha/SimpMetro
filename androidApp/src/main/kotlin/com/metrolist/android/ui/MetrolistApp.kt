@@ -282,7 +282,9 @@ import com.metrolist.shared.generated.resources.mysterious_fourth_tab_descriptio
 import com.metrolist.shared.generated.resources.offline_mode
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.profile
+import com.metrolist.shared.generated.resources.recognize_music
 import com.metrolist.shared.generated.resources.search
+import com.metrolist.shared.generated.resources.settings
 import com.metrolist.shared.generated.resources.update_pending
 import com.metrolist.shared.generated.resources.updates_action
 import com.metrolist.shared.generated.resources.updates_available_message
@@ -485,7 +487,7 @@ fun MetrolistApp(
             onRejectPairing = AndroidDeviceConnect.manager::rejectPairing,
         )
         val initialStartRoute = remember { resolveAndPersistStartupScreen() }
-        val topLevelRoutes = remember { setOf(Screen.Home, Screen.Search, Screen.Statistics, Screen.Library, Screen.EasterEgg) }
+        val topLevelRoutes = remember { setOf(Screen.Home, Screen.Search, Screen.Statistics, Screen.Settings, Screen.Library, Screen.EasterEgg) }
         val navigationState =
             key(navigationSaveKey) {
                 rememberNavigationState(
@@ -1215,6 +1217,10 @@ fun MetrolistApp(
                                 navigator.navigate(Screen.Downloads)
                             }
 
+                            IncomingDestination.Statistics -> {
+                                navigator.navigate(Screen.Statistics)
+                            }
+
                             IncomingDestination.ListenTogetherRoom -> {
                                 pendingRoomCode = null
                                 navigator.navigate(Screen.ListenTogether)
@@ -1499,6 +1505,10 @@ fun MetrolistApp(
                                                                     stringResource(Res.string.mysterious_fourth_tab)
                                                                 }
 
+                                                                Screen.Settings -> {
+                                                                    stringResource(Res.string.settings)
+                                                                }
+
                                                                 else -> {
                                                                     ""
                                                                 }
@@ -1523,6 +1533,42 @@ fun MetrolistApp(
                                                         emptyList()
                                                     }
                                                 val topBarActions: @Composable RowScope.() -> Unit = {
+                                                    if (!Settings.shared.showBottomNavSearch) {
+                                                        TopBarIconButton(
+                                                            floating = useFloatingTopBar,
+                                                            onClick = { navigator.navigate(Screen.Search) },
+                                                            modifier =
+                                                                Modifier.tvFocusHighlight(
+                                                                    CircleShape,
+                                                                    scale = 1.08f,
+                                                                    bringIntoView = false,
+                                                                ),
+                                                        ) {
+                                                            Icon(
+                                                                MetrolistIcons.Outlined.Search,
+                                                                contentDescription = stringResource(Res.string.search),
+                                                                modifier = Modifier.size(24.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                    if (navigationState.topLevelRoute == Screen.Home) {
+                                                        TopBarIconButton(
+                                                            floating = useFloatingTopBar,
+                                                            onClick = { navigator.navigate(Screen.Recognition) },
+                                                            modifier =
+                                                                Modifier.tvFocusHighlight(
+                                                                    CircleShape,
+                                                                    scale = 1.08f,
+                                                                    bringIntoView = false,
+                                                                ),
+                                                        ) {
+                                                            Icon(
+                                                                MetrolistIcons.Outlined.AudioCapture,
+                                                                contentDescription = stringResource(Res.string.recognize_music),
+                                                                modifier = Modifier.size(24.dp),
+                                                            )
+                                                        }
+                                                    }
                                                     if (navigationState.topLevelRoute == Screen.Home && Screen.History !in railScreens) {
                                                         TopBarIconButton(
                                                             floating = useFloatingTopBar,
@@ -1698,6 +1744,10 @@ fun MetrolistApp(
                                                                 libraryScrollToTopEvents,
                                                                 libraryViewModel,
                                                                 onSearchResultsVisible = { searchResultsVisible = it },
+                                                                onRequestSearch = { query ->
+                                                                    pendingSearchQuery = query
+                                                                    navigator.navigateToRoot(Screen.Search)
+                                                                },
                                                             )
                                                         }
                                                     CompositionLocalProvider(LocalHostDefaultProvider provides routeHostDefaults) {
@@ -2255,6 +2305,8 @@ sealed class IncomingDestination {
 
     object Downloads : IncomingDestination()
 
+    object Statistics : IncomingDestination()
+
     data class PlaylistImport(
         val resultMessage: String?,
     ) : IncomingDestination()
@@ -2350,6 +2402,8 @@ fun Intent.toIncomingDestination(): IncomingDestination? {
         MainActivity.ACTION_LIBRARY -> IncomingDestination.Library
         MainActivity.ACTION_PLAYLIST_IMPORT -> IncomingDestination.PlaylistImport(getStringExtra(MainActivity.EXTRA_IMPORT_RESULT_MESSAGE))
         MainActivity.ACTION_DOWNLOADS -> IncomingDestination.Downloads
+        MainActivity.ACTION_STATISTICS -> IncomingDestination.Statistics
+        MainActivity.ACTION_LIKED_SONGS -> IncomingDestination.AutoPlaylist("liked")
         MainActivity.ACTION_LISTEN_TOGETHER -> IncomingDestination.ListenTogetherRoom
         MainActivity.ACTION_UPDATES -> IncomingDestination.Updates
         MainActivity.ACTION_LOGIN -> IncomingDestination.Login
@@ -2450,7 +2504,7 @@ fun resolveAndPersistStartupScreen(): Screen {
 
 fun NavKey.isVisibleNavigationScreen(): Boolean =
     when (this) {
-        Screen.Home, Screen.Search, Screen.Statistics, Screen.Library, Screen.EasterEgg -> true
+        Screen.Home, Screen.Search, Screen.Statistics, Screen.Settings, Screen.Library, Screen.EasterEgg -> true
         else -> false
     }
 
@@ -2468,6 +2522,7 @@ fun getEntryProvider(
     libraryScrollToTopEvents: SharedFlow<Long>,
     libraryViewModel: LibraryViewModel,
     onSearchResultsVisible: (Boolean) -> Unit = {},
+    onRequestSearch: (String) -> Unit = {},
 ): (NavKey) -> NavEntry<NavKey> =
     entryProvider<NavKey> {
         entry<Screen.Home>(metadata = navTabMetadata) {
@@ -2478,6 +2533,7 @@ fun getEntryProvider(
                 onNavigateToPlaylist = { id, thumbnail -> navigator.navigate(Screen.Playlist(id, thumbnailHint = thumbnail)) },
                 onNavigateToPodcast = { podcastId -> navigator.navigate(Screen.Podcast(podcastId)) },
                 onNavigateToRecognition = { navigator.navigate(Screen.Recognition) },
+                onNavigateToDownloads = { navigator.navigate(Screen.Downloads) },
                 onNavigateToLibrary = { filter ->
                     filter?.let { Settings.shared.libraryFilter = it }
                     navigator.navigate(Screen.Library)
@@ -2822,6 +2878,7 @@ fun getEntryProvider(
         entry<Screen.Statistics>(metadata = navTabMetadata) {
             StatsScreen(
                 onNavigateBack = if (navigator.state.topLevelRoute == Screen.Statistics) null else ({ navigator.goBack() }),
+                onSearchSuggestion = onRequestSearch,
                 onOpenDetail = {
                     detail,
                     period,

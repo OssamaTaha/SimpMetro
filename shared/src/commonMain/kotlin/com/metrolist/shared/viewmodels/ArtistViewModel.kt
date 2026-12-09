@@ -14,6 +14,7 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.resolveArtistSubscribed
 import com.metrolist.shared.state.setArtistSubscribed
+import com.metrolist.shared.state.updateArtistSubscribed
 import com.metrolist.shared.ui.localizedPageLoadError
 import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
@@ -109,6 +110,14 @@ class ArtistViewModel(
                         artistId,
                         artistInfo?.isSubscribed == true,
                     )
+                if (GlobalYouTubeRepository.instance.hasAuthenticatedSession && artistInfo != null) {
+                    database.updateArtistSubscribed(
+                        artistId = artistId,
+                        artistName = artistInfo.title,
+                        subscribed = artistInfo.isSubscribed,
+                        thumbnailUrl = artistInfo.thumbnail,
+                    )
+                }
                 if (generation != loadGeneration) return@launch
                 subscription.applyBrowse(subscribed, subscriptionRevision)
                 _uiState.update { state ->

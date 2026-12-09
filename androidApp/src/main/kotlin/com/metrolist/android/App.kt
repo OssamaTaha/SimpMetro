@@ -324,8 +324,18 @@ class App :
         CrossDeviceSyncEngine.localEndpointsProvider = {
             CrossDeviceSyncServer.availableEndpoints()
         }
-        get<CoroutineScope>().launch(Dispatchers.IO) {
-            CrossDeviceSyncServer.ensureStarted()
+        CrossDeviceSyncEngine.onSyncServerNeeded = {
+            get<CoroutineScope>().launch(Dispatchers.IO) {
+                CrossDeviceSyncServer.ensureStarted()
+            }
+        }
+        if (Settings.shared.deviceConnectEnabled ||
+            Settings.shared.crossDeviceSyncEnabled ||
+            CrossDeviceSyncEngine.pairedPeers.value.isNotEmpty()
+        ) {
+            get<CoroutineScope>().launch(Dispatchers.IO) {
+                CrossDeviceSyncServer.ensureStarted()
+            }
         }
         CrossDeviceSyncEngine.startAutoSync(get<CoroutineScope>())
         PlaybackNetworkStateStore.updateOfflineOverrides(
@@ -337,11 +347,19 @@ class App :
         }
         CrossDeviceSyncEngine.onNewDownloadsRequested = { songIds ->
             get<CoroutineScope>().launch(Dispatchers.IO) {
+                val settings = Settings.shared
+                val net = PlaybackNetworkStateStore.current
+                if (settings.offlineMode || !net.connected || (settings.smartDownloadWifiOnly && net.isCellular)) {
+                    return@launch
+                }
+                val cache = get<AudioCacheManager>()
+                val limitBytes = settings.smartDownloadStorageLimitGb.toLong() * 1024L * 1024L * 1024L
+                if (limitBytes > 0L && cache.getDownloadSizeBytes() >= limitBytes) return@launch
                 val db = get<MusicDatabase>()
                 val songs =
-                    songIds.mapNotNull { id ->
-                        db.dao().getSongById(id)?.toSongItem()
-                    }
+                    songIds
+                        .take(50)
+                        .mapNotNull { id -> db.dao().getSongById(id)?.toSongItem() }
                 if (songs.isNotEmpty()) {
                     get<SongDownloadManager>().downloadAll(songs)
                 }

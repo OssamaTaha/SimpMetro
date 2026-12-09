@@ -9,6 +9,8 @@ import com.metrolist.shared.api.YouTubeRepository
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.ArtistEntity
 import com.metrolist.shared.db.withDatabaseTransaction
+import com.metrolist.shared.playlist.LibraryBookmarkMutations
+import com.metrolist.shared.viewmodels.currentLibraryAccountKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -71,6 +73,7 @@ suspend fun MusicDatabase.setArtistSubscribed(
     thumbnailUrl: String? = null,
 ): Boolean {
     if (repository.hasAuthenticatedSession && !repository.subscribeChannel(artistId, subscribed)) return false
+    LibraryBookmarkMutations.record(currentLibraryAccountKey(), "artist:$artistId", subscribed)
     updateArtistSubscribed(artistId, artistName, subscribed, thumbnailUrl)
     return true
 }

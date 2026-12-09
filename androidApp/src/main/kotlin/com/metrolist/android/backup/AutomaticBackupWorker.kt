@@ -1,6 +1,8 @@
 package com.metrolist.android.backup
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -46,6 +48,26 @@ class AutomaticBackupWorker(
 
         settings.autoBackupLastSuccessEpochMillis = System.currentTimeMillis()
         runCatching { settings.flush() }
+        val treeUriString = settings.autoBackupTreeUri
+        if (treeUriString.isNotBlank()) {
+            runCatching {
+                val treeUri = Uri.parse(treeUriString)
+                val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+                val outUri =
+                    DocumentsContract.createDocument(
+                        applicationContext.contentResolver,
+                        parentUri,
+                        "application/zip",
+                        destination.name,
+                    )
+                if (outUri != null) {
+                    applicationContext.contentResolver.openOutputStream(outUri)?.use { out ->
+                        destination.inputStream().use { inp -> inp.copyTo(out) }
+                    }
+                }
+            }
+        }
         val pruneResult = runCatching { pruneBackups(directory) }
         if (pruneResult.isFailure) {
             WorkManager

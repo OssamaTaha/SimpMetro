@@ -5,20 +5,39 @@
         android:icon="@drawable/shortcut_search"
         android:shortcutId="search"
         android:shortcutShortLabel="@string/search">
-        <intent android:action="com.metrolist.music.action.SEARCH" />
+        <intent
+            android:action="com.metrolist.music.action.SEARCH"
+            android:targetClass="com.metrolist.android.MainActivity"
+            android:targetPackage="com.simpmetro.music" />
     </shortcut>
     <shortcut
         android:enabled="true"
         android:icon="@drawable/shortcut_library"
         android:shortcutId="library"
         android:shortcutShortLabel="@string/filter_library">
-        <intent android:action="com.metrolist.music.action.LIBRARY" />
+        <intent
+            android:action="com.metrolist.music.action.LIBRARY"
+            android:targetClass="com.metrolist.android.MainActivity"
+            android:targetPackage="com.simpmetro.music" />
     </shortcut>
     <shortcut
         android:enabled="true"
         android:icon="@drawable/shortcut_library"
-        android:shortcutId="crash_logs"
-        android:shortcutShortLabel="@string/crash_logs">
-        <intent android:action="com.metrolist.music.action.CRASH_LOGS" />
+        android:shortcutId="liked"
+        android:shortcutShortLabel="@string/liked_songs">
+        <intent
+            android:action="com.metrolist.music.action.LIKED_SONGS"
+            android:targetClass="com.metrolist.android.MainActivity"
+            android:targetPackage="com.simpmetro.music" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_library"
+        android:shortcutId="downloads"
+        android:shortcutShortLabel="@string/downloads">
+        <intent
+            android:action="com.metrolist.music.action.DOWNLOADS"
+            android:targetClass="com.metrolist.android.MainActivity"
+            android:targetPackage="com.simpmetro.music" />
     </shortcut>
 </shortcuts>

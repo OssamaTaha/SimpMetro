@@ -372,6 +372,7 @@ enum class SearchFilter(
     val label: String,
 ) {
     SONG("EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D", "Songs"),
+    LIBRARY("LIBRARY", "Library"),
     VIDEO("EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D", "Videos"),
     ALBUM("EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D", "Albums"),
     ARTIST("EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D", "Artists"),
@@ -512,7 +513,7 @@ enum class LyricsProvider {
         val alwaysLastFallbacks: List<LyricsProvider> = listOf(YOUTUBESUBTITLE, YOUTUBE)
 
         val userConfigurable: List<LyricsProvider> =
-            listOf(LYPRIO, BETTERLYRICS, LRCRED, UNISON, LRCLIB, KUGOU, PAXSENIX)
+            listOf(LYPRIO, BETTERLYRICS, LRCRED, UNISON, SIMPMUSIC, LRCLIB, KUGOU, PAXSENIX)
 
         private val legacyDefaultUserOrders =
             listOf(
@@ -601,5 +602,21 @@ enum class LyricsProvider {
         }
     }
 }
+
+@Serializable
+data class SongComment(
+    val id: String,
+    val author: String,
+    val authorAvatarUrl: String? = null,
+    val publishedTime: String = "",
+    val text: String,
+    val likeCount: String = "",
+)
+
+@Serializable
+data class SongCommentsPage(
+    val comments: List<SongComment>,
+    val continuation: String? = null,
+)
 
 enum class ArtistSource { YOUTUBE, ITUNES, LASTFM, CUSTOM }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -28,12 +29,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.screens.StatisticsItem
 import com.metrolist.shared.ui.screens.StatisticsUiState
 import kotlinx.coroutines.launch
@@ -108,10 +118,14 @@ fun SimpWrappedDialog(
     state: StatisticsUiState,
     tasteProfile: MusicTasteProfile,
     onDismiss: () -> Unit,
+    exportLabel: String = "Share",
+    onExport: (suspend (ImageBitmap) -> Boolean)? = null,
 ) {
     val pageCount = 5
     val pagerState = rememberPagerState(pageCount = { pageCount })
     val scope = rememberCoroutineScope()
+    val captureLayer = rememberGraphicsLayer()
+    var sharing by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -119,8 +133,8 @@ fun SimpWrappedDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color(0xFF0E1117),
-            contentColor = Color.White,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
                 // Story progress bar indicators
@@ -132,8 +146,8 @@ fun SimpWrappedDialog(
                         LinearProgressIndicator(
                             progress = { if (index <= pagerState.currentPage) 1f else 0f },
                             modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)),
-                            color = Color(0xFF1DB954),
-                            trackColor = Color.White.copy(alpha = 0.2f),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                         )
                     }
                 }
@@ -147,16 +161,46 @@ fun SimpWrappedDialog(
                         text = "SIMPMETRO WRAPPED",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1DB954),
+                        color = MaterialTheme.colorScheme.primary,
                     )
-                    TextButton(onClick = onDismiss) {
-                        Text("Close", color = Color.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (onExport != null) {
+                            TextButton(
+                                enabled = !sharing,
+                                onClick = {
+                                    sharing = true
+                                    scope.launch {
+                                        runCatching {
+                                            val bitmap = captureLayer.toImageBitmap()
+                                            onExport(bitmap)
+                                        }
+                                        sharing = false
+                                    }
+                                },
+                            ) {
+                                Text(exportLabel)
+                            }
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("Close")
+                        }
                     }
                 }
 
+                val slideBg = MaterialTheme.colorScheme.surfaceContainerHigh
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .drawWithContent {
+                                captureLayer.record {
+                                    drawRect(slideBg)
+                                    this@drawWithContent.drawContent()
+                                }
+                                drawLayer(captureLayer)
+                            },
                 ) { page ->
                     Box(
                         modifier =
@@ -193,12 +237,12 @@ fun SimpWrappedDialog(
                             scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
                         },
                     ) {
-                        Text("Previous", color = if (pagerState.currentPage > 0) Color.White else Color.Gray)
+                        Text("Previous")
                     }
                     Text(
                         text = "${pagerState.currentPage + 1} / $pageCount",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.CenterVertically),
                     )
                     TextButton(
@@ -212,7 +256,7 @@ fun SimpWrappedDialog(
                             }
                         },
                     ) {
-                        Text(if (pagerState.currentPage < pageCount - 1) "Next" else "Done", color = Color(0xFF1DB954))
+                        Text(if (pagerState.currentPage < pageCount - 1) "Next" else "Done")
                     }
                 }
             }
@@ -234,27 +278,27 @@ private fun WrappedOverviewSlide(
         Text(
             text = "You pressed play",
             style = MaterialTheme.typography.headlineSmall,
-            color = Color.White.copy(alpha = 0.8f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = "${state.totalPlays} times",
             style = MaterialTheme.typography.displayMedium,
             fontWeight = FontWeight.ExtraBold,
-            color = Color(0xFF1DB954),
+            color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center,
         )
         Text(
             text = "That's $minutes minutes of pure music across ${state.artistCount} artists.",
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            color = Color.White.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = "Listener Vibe: ${profile.personalityTitle}",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFFFFB74D),
+            color = MaterialTheme.colorScheme.tertiary,
             textAlign = TextAlign.Center,
         )
     }
@@ -273,34 +317,43 @@ private fun WrappedListSlide(
             text = heading,
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.ExtraBold,
-            color = Color(0xFF1DB954),
+            color = MaterialTheme.colorScheme.primary,
         )
         if (items.isEmpty()) {
-            Text("Not enough listening history yet.", color = Color.White.copy(alpha = 0.7f))
+            Text("Not enough listening history yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             items.forEachIndexed { idx, item ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
                             text = "#${idx + 1}",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1DB954),
-                            modifier = Modifier.width(42.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(36.dp),
                         )
+                        if (!item.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                url = item.thumbnailUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -308,7 +361,7 @@ private fun WrappedListSlide(
                                 Text(
                                     text = sub,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.7f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -335,26 +388,26 @@ private fun WrappedArchetypeSlide(
         Text(
             text = "Your Sound DNA",
             style = MaterialTheme.typography.headlineSmall,
-            color = Color.White.copy(alpha = 0.8f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = profile.personalityTitle,
             style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.ExtraBold,
-            color = Color(0xFF1DB954),
+            color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center,
         )
         if (peakHour != null) {
             Text(
                 text = "Peak Listening Hour: ${peakHour.toString().padStart(2, '0')}:00",
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White.copy(alpha = 0.9f),
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
         Text(
             text = "Tracks: ${state.tracks.size} • Albums: ${state.albumCount} • Artists: ${state.artistCount}",
             style = MaterialTheme.typography.bodyLarge,
-            color = Color.White.copy(alpha = 0.75f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
     }
@@ -365,13 +418,22 @@ fun ListeningReceiptDialog(
     state: StatisticsUiState,
     tasteProfile: MusicTasteProfile,
     onDismiss: () -> Unit,
+    exportLabel: String = "Share",
+    onExport: (suspend (ImageBitmap) -> Boolean)? = null,
 ) {
     val minutes = (state.totalTimeMs / 60_000L).coerceAtLeast(0L)
+    val captureLayer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
+    val paperBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val paperInk = MaterialTheme.colorScheme.onSurface
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFFF7F5EE),
-        titleContentColor = Color(0xFF1B1B1B),
-        textContentColor = Color(0xFF1B1B1B),
+        containerColor = paperBg,
+        titleContentColor = paperInk,
+        textContentColor = paperInk,
         title = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -387,20 +449,31 @@ fun ListeningReceiptDialog(
                     text = "ORDER #${state.totalPlays.toString().padStart(4, '0')}",
                     fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .drawWithContent {
+                            captureLayer.record {
+                                drawRect(paperBg)
+                                this@drawWithContent.drawContent()
+                            }
+                            drawLayer(captureLayer)
+                        }.padding(4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                HorizontalDivider(color = Color(0xFF1B1B1B))
+                HorizontalDivider(color = dividerColor)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("QTY  TRACK", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                     Text("PLAYS", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                 }
-                HorizontalDivider(color = Color(0xFF1B1B1B))
+                HorizontalDivider(color = dividerColor)
                 val topTracks = state.tracks.take(8)
                 if (topTracks.isEmpty()) {
                     Text("No listening items yet.", fontFamily = FontFamily.Monospace)
@@ -409,6 +482,7 @@ fun ListeningReceiptDialog(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = "${(index + 1).toString().padStart(2, '0')}   ${track.title}",
@@ -420,12 +494,13 @@ fun ListeningReceiptDialog(
                             Text(
                                 text = track.subtitle ?: "-",
                                 fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                             )
                         }
                     }
                 }
-                HorizontalDivider(color = Color(0xFF1B1B1B))
+                HorizontalDivider(color = dividerColor)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("TOTAL PLAYS", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                     Text("${state.totalPlays}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
@@ -436,9 +511,9 @@ fun ListeningReceiptDialog(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("VIBE", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    Text(tasteProfile.personalityTitle, fontFamily = FontFamily.Monospace)
+                    Text(tasteProfile.personalityTitle, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
                 }
-                HorizontalDivider(color = Color(0xFF1B1B1B))
+                HorizontalDivider(color = dividerColor)
                 Text(
                     text = "THANK YOU FOR LISTENING!",
                     fontFamily = FontFamily.Monospace,
@@ -447,9 +522,29 @@ fun ListeningReceiptDialog(
                 )
             }
         },
+        dismissButton =
+            onExport?.let { export ->
+                {
+                    TextButton(
+                        enabled = !sharing,
+                        onClick = {
+                            sharing = true
+                            scope.launch {
+                                runCatching {
+                                    val bitmap = captureLayer.toImageBitmap()
+                                    export(bitmap)
+                                }
+                                sharing = false
+                            }
+                        },
+                    ) {
+                        Text(exportLabel, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = Color(0xFF1B1B1B), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                Text("Close", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
             }
         },
     )

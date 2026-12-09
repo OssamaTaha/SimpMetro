@@ -41,8 +41,11 @@ enum class SponsorBlockCategory(
     ;
 
     companion object {
+        val skipEntries: List<SponsorBlockCategory> =
+            entries.filterNot { it == POI_HIGHLIGHT }
+
         fun parseConfigured(raw: String): Set<String> =
-            raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            raw.split(',').map { it.trim() }.filter { it.isNotEmpty() && it != POI_HIGHLIGHT.apiValue }.toSet()
     }
 }
 
@@ -105,7 +108,11 @@ internal fun parseSponsorBlockSegments(
 internal fun List<SponsorBlockSegment>.skipTarget(
     positionMs: Long,
     durationMs: Long,
-): Long? = firstOrNull { positionMs >= it.startMs && positionMs < it.endMs && (durationMs <= 0 || it.endMs <= durationMs) }?.endMs
+): Long? {
+    val seg = firstOrNull { positionMs >= it.startMs && positionMs < it.endMs } ?: return null
+    if (durationMs <= 0L) return seg.endMs
+    return minOf(seg.endMs, durationMs)
+}
 
 class SponsorBlockClient internal constructor(
     private val httpClient: HttpClient,

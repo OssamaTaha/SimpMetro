@@ -806,6 +806,7 @@ fun StorageSettingsScreen(
                 var smartDownloadStorageLimitGb by remember { mutableIntStateOf(Settings.shared.smartDownloadStorageLimitGb) }
                 var smartDownloadIncludePlaylists by remember { mutableStateOf(Settings.shared.smartDownloadIncludePlaylists) }
                 var smartDownloadWifiOnly by remember { mutableStateOf(Settings.shared.smartDownloadWifiOnly) }
+                var smartDownloadChargingOnly by remember { mutableStateOf(Settings.shared.smartDownloadChargingOnly) }
 
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -825,6 +826,12 @@ fun StorageSettingsScreen(
                                             quota = smartDownloadQuota,
                                             storageLimitGb = smartDownloadStorageLimitGb,
                                             wifiOnly = smartDownloadWifiOnly,
+                                            chargingOnly = smartDownloadChargingOnly,
+                                        )
+                                        SmartDownloadWorker.triggerImmediate(
+                                            context,
+                                            quota = smartDownloadQuota,
+                                            storageLimitGb = smartDownloadStorageLimitGb,
                                         )
                                     } else {
                                         SmartDownloadWorker.cancel(context)
@@ -851,6 +858,7 @@ fun StorageSettingsScreen(
                                             quota = smartDownloadQuota,
                                             storageLimitGb = limitGb,
                                             wifiOnly = smartDownloadWifiOnly,
+                                            chargingOnly = smartDownloadChargingOnly,
                                         )
                                         SmartDownloadWorker.triggerImmediate(
                                             context,
@@ -878,6 +886,7 @@ fun StorageSettingsScreen(
                                             quota = quota,
                                             storageLimitGb = smartDownloadStorageLimitGb,
                                             wifiOnly = smartDownloadWifiOnly,
+                                            chargingOnly = smartDownloadChargingOnly,
                                         )
                                         SmartDownloadWorker.triggerImmediate(
                                             context,
@@ -917,6 +926,28 @@ fun StorageSettingsScreen(
                                             quota = smartDownloadQuota,
                                             storageLimitGb = smartDownloadStorageLimitGb,
                                             wifiOnly = wifiOnly,
+                                            chargingOnly = smartDownloadChargingOnly,
+                                        )
+                                    },
+                                ),
+                            isFirst = false,
+                            isLast = false,
+                        )
+                        SettingsSubScreenItemRow(
+                            item =
+                                switchSettingsItem(
+                                    title = "Only while charging",
+                                    description = "Run scheduled Smart Downloads only when plugged in",
+                                    checked = smartDownloadChargingOnly,
+                                    onCheckedChange = { chargingOnly ->
+                                        Settings.shared.smartDownloadChargingOnly = chargingOnly
+                                        smartDownloadChargingOnly = chargingOnly
+                                        SmartDownloadWorker.schedule(
+                                            context,
+                                            quota = smartDownloadQuota,
+                                            storageLimitGb = smartDownloadStorageLimitGb,
+                                            wifiOnly = smartDownloadWifiOnly,
+                                            chargingOnly = chargingOnly,
                                         )
                                     },
                                 ),
@@ -928,32 +959,11 @@ fun StorageSettingsScreen(
             }
 
             SettingsSubScreenGroup(
-                title = stringResource(Res.string.music_video_quality),
+                title = "Music Video Cache",
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    SettingsSubScreenItemRow(
-                        item =
-                            listChooserSettingsItem(
-                                title = stringResource(Res.string.music_video_quality),
-                                description = stringResource(Res.string.music_video_quality_desc),
-                                options = MusicVideoQuality.entries,
-                                selectedOption = musicVideoQuality,
-                                optionToString = {
-                                    when (it) {
-                                        MusicVideoQuality.AUTO -> stringResource(Res.string.music_video_quality_auto)
-                                        else -> stringResource(Res.string.music_video_quality_resolution, it.name.drop(1))
-                                    }
-                                },
-                                onOptionSelected = { option ->
-                                    Settings.shared.musicVideoQuality = option
-                                    musicVideoQuality = option
-                                },
-                            ),
-                        isFirst = true,
-                        isLast = false,
-                    )
                     SettingsSubScreenItemRow(
                         item =
                             SettingsSubScreenItem(
@@ -961,7 +971,7 @@ fun StorageSettingsScreen(
                                 description = stringResource(Res.string.clear_music_video_cache_desc),
                                 onClick = { clearMusicVideoCacheDialog = true },
                             ),
-                        isFirst = false,
+                        isFirst = true,
                         isLast = true,
                     )
                 }
@@ -972,7 +982,6 @@ fun StorageSettingsScreen(
             ) {
                 var songCacheEnabled by remember { mutableStateOf(Settings.shared.songCacheEnabled) }
                 var preCacheNextSong by remember { mutableStateOf(Settings.shared.preCacheNextSong) }
-                var autoDownloadOnLike by remember { mutableStateOf(Settings.shared.autoDownloadOnLike) }
                 var cacheWifiOnly by remember { mutableStateOf(Settings.shared.cacheWifiOnly) }
                 val songCacheValues = SongCacheLimitsMb
 
@@ -1003,21 +1012,6 @@ fun StorageSettingsScreen(
                                 onCheckedChange = { checked ->
                                     Settings.shared.preCacheNextSong = checked
                                     preCacheNextSong = checked
-                                },
-                            ),
-                        isFirst = false,
-                        isLast = false,
-                    )
-
-                    SettingsSubScreenItemRow(
-                        item =
-                            switchSettingsItem(
-                                title = "Auto-cache liked songs",
-                                description = "Automatically cache tracks when you add them to favorites",
-                                checked = autoDownloadOnLike,
-                                onCheckedChange = { checked ->
-                                    Settings.shared.autoDownloadOnLike = checked
-                                    autoDownloadOnLike = checked
                                 },
                             ),
                         isFirst = false,

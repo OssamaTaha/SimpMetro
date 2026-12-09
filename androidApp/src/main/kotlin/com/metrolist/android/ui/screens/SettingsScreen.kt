@@ -575,7 +575,10 @@ fun SettingsScreen(
                                 }
                             }
 
-                            SettingsChangeEffect.CONTENT,
+                            SettingsChangeEffect.CONTENT -> {
+                                homeViewModel.shared.refresh {}
+                            }
+
                             SettingsChangeEffect.RESTART,
                             SettingsChangeEffect.PLAYBACK_SPEED,
                             SettingsChangeEffect.PLAYBACK_PITCH,

@@ -48,7 +48,20 @@ internal fun invalidateYouTubeSession(innerTube: InnerTube) {
 internal fun invalidateYouTubeSessionIfCurrent(
     innerTube: InnerTube,
     expectedSession: InnerTube.SessionSnapshot,
-): Boolean = innerTube.clearSessionIfMatches(expectedSession)
+): Boolean {
+    if (!innerTube.clearSessionIfMatches(expectedSession)) return false
+    val settings = Settings.shared
+    val matchesPersisted =
+        (expectedSession.cookie == null || settings.innerTubeCookie == expectedSession.cookie) &&
+            (expectedSession.dataSyncId == null || settings.dataSyncId == expectedSession.dataSyncId) &&
+            settings.innerTubeAuthUser == expectedSession.authUser
+    if (matchesPersisted) {
+        clearStoredYouTubeSession()
+        LibraryDeletionTracker.clear()
+    }
+    YouTubeSessionState.notifyExpiredSession()
+    return true
+}
 
 private fun clearStoredYouTubeSession() {
     YtLogger

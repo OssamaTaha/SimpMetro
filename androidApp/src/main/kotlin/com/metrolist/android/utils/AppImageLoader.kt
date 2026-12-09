@@ -10,10 +10,13 @@ package com.metrolist.android.utils
 import android.content.Context
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
+import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.DeDupeConcurrentRequestStrategy
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
+import coil3.request.ImageResult
+import com.metrolist.android.playback.DownloadedArtwork
 import com.metrolist.shared.network.PublicArtworkDns
 import com.metrolist.shared.network.sharedOkHttpClient
 import com.metrolist.shared.settings.Settings
@@ -45,10 +48,12 @@ fun createAppImageLoader(context: Context): ImageLoader {
             .build()
 
     lateinit var imageLoader: ImageLoader
+    val downloadedArtwork = DownloadedArtwork(appContext)
     imageLoader =
         ImageLoader
             .Builder(appContext)
             .components {
+                add(DownloadedArtworkInterceptor(downloadedArtwork))
                 add(ArtworkSizingInterceptor { imageLoader })
                 add(
                     OkHttpNetworkFetcherFactory(
@@ -73,6 +78,26 @@ fun createAppImageLoader(context: Context): ImageLoader {
             .memoryCachePolicy(CachePolicy.ENABLED)
             .build()
     return imageLoader
+}
+
+private class DownloadedArtworkInterceptor(
+    private val downloadedArtwork: DownloadedArtwork,
+) : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val data = chain.request.data as? String
+        if (data != null && (data.startsWith("http://") || data.startsWith("https://"))) {
+            val cached = runCatching { downloadedArtwork.file(data) }.getOrNull()
+            if (cached != null && cached.isFile && cached.length() > 0L) {
+                return chain.withRequest(chain.request.newBuilder().data(cached).build()).proceed()
+            }
+            if (Settings.shared.offlineMode) {
+                return chain.withRequest(
+                    chain.request.newBuilder().networkCachePolicy(CachePolicy.DISABLED).build(),
+                ).proceed()
+            }
+        }
+        return chain.proceed()
+    }
 }
 
 private object ResponseSizeLimitInterceptor : OkHttpInterceptor {

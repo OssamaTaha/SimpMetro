@@ -200,6 +200,7 @@ internal object YouTubeItemParser {
             )
         } else {
             val isExplicit = flags.explicit
+            val (libraryAddToken, libraryRemoveToken) = item.libraryMenuTokens()
             SongItem(
                 videoId,
                 title,
@@ -209,6 +210,8 @@ internal object YouTubeItemParser {
                 duration = duration ?: metadata.duration,
                 isExplicit = isExplicit,
                 playlistSetVideoId = playlistSetVideoId,
+                libraryAddToken = libraryAddToken,
+                libraryRemoveToken = libraryRemoveToken,
                 explicitness = isExplicit,
                 musicVideoType = item.musicVideoType() ?: title.inferredMusicVideoType(item.hasVideoThumbnail()),
                 playCountText = metadata.playCountText,
@@ -408,6 +411,7 @@ internal object YouTubeItemParser {
             )
         }
         val isExplicit = flags.explicit
+        val (libraryAddToken, libraryRemoveToken) = renderer.libraryMenuTokens()
         return SongItem(
             videoId,
             title,
@@ -417,6 +421,8 @@ internal object YouTubeItemParser {
             duration,
             isExplicit = isExplicit,
             playlistSetVideoId = playlistSetVideoId,
+            libraryAddToken = libraryAddToken,
+            libraryRemoveToken = libraryRemoveToken,
             explicitness = isExplicit,
             musicVideoType = renderer.musicVideoType() ?: title.inferredMusicVideoType(renderer.hasVideoThumbnail()),
             playCountText = playCountText,
@@ -501,8 +507,9 @@ internal object YouTubeItemParser {
                 )
             }
 
-            pageType.isArtistPageType() || browseId.startsWith("UC") -> {
-                ArtistItem(browseId, title, thumbnail)
+            pageType.isArtistPageType() || browseId.startsWith("UC") || browseId.startsWith("MPLAUC") -> {
+                val normalizedId = browseId.removePrefix("MPLA")
+                ArtistItem(normalizedId, title, thumbnail)
             }
 
             pageType.isAlbumPageType() || browseId.startsWith("MPREb") || browseId.contains("release_detail") -> {
@@ -742,15 +749,62 @@ internal object YouTubeItemParser {
             ?.replace(" · ", " ·\u00a0")
             ?.takeIf(String::isNotEmpty)
 
+    private fun JsonObject.libraryMenuTokens(): Pair<String?, String?> {
+        var addToken: String? = null
+        var removeToken: String? = null
+        val items =
+            this["menu"]
+                .asObject()
+                ?.get("menuRenderer")
+                .asObject()
+                ?.get("items")
+                .asArray()
+                ?: return null to null
+        items.forEach { element ->
+            val toggle = element.asObject()?.get("toggleMenuServiceItemRenderer").asObject() ?: return@forEach
+            val defaultIcon = toggle["defaultIcon"].asObject()?.string("iconType")
+            val toggledIcon = toggle["toggledIcon"].asObject()?.string("iconType")
+            val defaultToken =
+                toggle["defaultServiceEndpoint"]
+                    .asObject()
+                    ?.get("feedbackEndpoint")
+                    .asObject()
+                    ?.string("feedbackToken")
+            val toggledToken =
+                toggle["toggledServiceEndpoint"]
+                    .asObject()
+                    ?.get("feedbackEndpoint")
+                    .asObject()
+                    ?.string("feedbackToken")
+            when (defaultIcon) {
+                "LIBRARY_ADD", "BOOKMARK_BORDER" -> {
+                    if (addToken == null) addToken = defaultToken
+                    if (removeToken == null) removeToken = toggledToken
+                }
+
+                "LIBRARY_SAVED", "BOOKMARK" -> {
+                    if (removeToken == null) removeToken = defaultToken
+                    if (addToken == null) addToken = toggledToken
+                }
+            }
+            when (toggledIcon) {
+                "LIBRARY_SAVED", "BOOKMARK" -> if (removeToken == null) removeToken = toggledToken
+                "LIBRARY_ADD", "BOOKMARK_BORDER" -> if (addToken == null) addToken = toggledToken
+            }
+        }
+        return addToken to removeToken
+    }
+
     private fun JsonArray?.collectionCountText(): String? {
         val last = this?.lastOrNull()?.jsonObject ?: return null
         if (last["navigationEndpoint"] != null) return null
         return last
             .string("text")
             ?.substringAfterLast(" • ")
+            ?.substringAfterLast(" · ")
             ?.trim()
             ?.takeIf { text ->
-                text.firstOrNull()?.isDigit() == true && text.any(Char::isWhitespace) && text.any(Char::isLetter) &&
+                text.firstOrNull()?.isDigit() == true && text.any(Char::isLetter) &&
                     !text.contains(audienceRegex)
             }
     }

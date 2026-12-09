@@ -25,6 +25,7 @@ import com.metrolist.innertubex.sabr.SabrProtocolException
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.IncompleteAudioDownloadException
+import com.metrolist.shared.repository.LyricsRepository
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.storage.DownloadedPlaylists
@@ -40,8 +41,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -150,19 +153,44 @@ class SongDownloadManager(
             !hasRunnableDownloads() || DownloadService.start(context)
         }
 
+    fun activeQueuedSongIds(): Set<String> =
+        synchronized(queueLock) {
+            readQueue()
+                .filter {
+                    it.state == DownloadQueueState.QUEUED ||
+                        it.state == DownloadQueueState.RUNNING ||
+                        it.state == DownloadQueueState.PAUSED
+                }.mapTo(mutableSetOf()) { it.song.id }
+        }
+
     suspend fun downloadAll(songs: List<SongItem>): Int =
         withContext(Dispatchers.IO) {
-            val downloadedIds = audioCacheManager.downloadedIds(songs.map { it.id })
-            val validSongs =
-                songs
-                    .filter { it.id.isNotBlank() }
-                    .distinctBy { it.id }
-                    .filterNot { it.id in downloadedIds }
-            val added = enqueue(validSongs)
-            persistence.flush()
-            if (added > 0 && hasRunnableDownloads() && !DownloadService.start(context)) return@withContext 0
-            added
+            val enqueued = enqueueSongs(songs)
+            if (enqueued.isNotEmpty() && hasRunnableDownloads() && !DownloadService.start(context)) return@withContext 0
+            enqueued.size
         }
+
+    internal suspend fun enqueueAndDrainInWorker(songs: List<SongItem>): Int =
+        withContext(Dispatchers.IO) {
+            val enqueued = enqueueSongs(songs)
+            if (enqueued.isEmpty()) return@withContext 0
+            while (currentCoroutineContext().isActive && processNext()) {
+            }
+            flushQueue()
+            enqueued.size
+        }
+
+    private suspend fun enqueueSongs(songs: List<SongItem>): List<SongItem> {
+        val downloadedIds = audioCacheManager.downloadedIds(songs.map { it.id })
+        val validSongs =
+            songs
+                .filter { it.id.isNotBlank() }
+                .distinctBy { it.id }
+                .filterNot { it.id in downloadedIds }
+        val added = enqueue(validSongs)
+        persistence.flush()
+        return if (added > 0) validSongs.take(added) else emptyList()
+    }
 
     suspend fun downloadMissing(
         songs: List<SongItem>,
@@ -231,6 +259,7 @@ class SongDownloadManager(
     internal suspend fun processNext(resolve: suspend (SongItem, Boolean) -> PlaybackResource? = ::resolvePlaybackResource): Boolean =
         withContext(Dispatchers.IO) {
             queueRestored.await()
+            if (Settings.shared.offlineMode) return@withContext false
             val (request, task, previousTask) =
                 synchronized(queueLock) {
                     val next =
@@ -294,6 +323,19 @@ class SongDownloadManager(
                         }
                     }
                     showAggregateNotification(force = true)
+                }
+                if (!task.control.isCancelled && !Settings.shared.offlineMode) {
+                    workerScope.launch {
+                        runCatching {
+                            org.koin.mp.KoinPlatform.getKoinOrNull()?.getOrNull<LyricsRepository>()?.getLyrics(
+                                videoId = song.id,
+                                title = song.title,
+                                artist = song.artists.joinToString(", ") { it.name },
+                                duration = song.duration?.times(1000L),
+                                album = song.album?.name,
+                            )
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -452,7 +494,7 @@ class SongDownloadManager(
     ): PlaybackResource? {
         val resolver = GlobalYouTubeRepository.streamResolver ?: return null
         val hints = song.toContentHints().forAudioDownload(preferSabr = refresh)
-        val quality = playbackAudioQuality()
+        val quality = downloadAudioQuality()
         return resolver.resolveRemote(song.id, hints, quality, sourceSong = song, refresh = refresh)
     }
 

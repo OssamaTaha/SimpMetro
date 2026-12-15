@@ -520,6 +520,7 @@ class Settings(
         SponsorBlockCategoriesKey,
         "sponsor,selfpromo,interaction,intro,outro,music_offtopic",
     )
+
     // Audio Effects (8D Audio, Delay/Echo, Reverb)
     var eightDAudioEnabled by preference(EightDAudioEnabledKey, false)
     var eightDAudioPeriodSeconds by preference(EightDAudioPeriodSecondsKey, 8f)
@@ -533,9 +534,11 @@ class Settings(
     var reverbPredelayMs by preference(ReverbPredelayMsKey, 28f)
     var reverbDamping by preference(ReverbDampingKey, 0.35f)
     var reverbMix by preference(ReverbMixKey, 0.32f)
+
     // Liquid Glass & Custom Hex Theme
     var enableLiquidGlass by preference(EnableLiquidGlassKey, true)
     var customThemeColorHex by preference(CustomThemeColorHexKey, "")
+
     // Content & Library Parity
     var radioAudioOnly by preference(RadioAudioOnlyKey, false)
     var combineLocalAndYoutubeLiked by preference(CombineLocalAndYoutubeLikedKey, false)

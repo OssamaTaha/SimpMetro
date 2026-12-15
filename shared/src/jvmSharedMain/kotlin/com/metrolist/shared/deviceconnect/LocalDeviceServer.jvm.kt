@@ -29,10 +29,10 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
-import io.ktor.utils.io.toByteArray
 import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
+import io.ktor.utils.io.toByteArray
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
@@ -122,7 +122,10 @@ actual class LocalDeviceServer {
                                 return@get
                             }
                             call.response.header("X-Sync-Mime-Type", file.mimeType)
-                            call.respondBytes(file.bytes, runCatching { ContentType.parse(file.mimeType) }.getOrDefault(ContentType.Application.OctetStream))
+                            call.respondBytes(
+                                file.bytes,
+                                runCatching { ContentType.parse(file.mimeType) }.getOrDefault(ContentType.Application.OctetStream),
+                            )
                         }
                         post("/sync/v1/file/{songId}") {
                             val clientAddress = call.request.local.remoteAddress

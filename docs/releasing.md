@@ -63,3 +63,15 @@ The stable prepare job validates that entry and requires a nonempty `fastlane/me
 The 14.0.0 Android store notes are in `fastlane/metadata/android/en-US/changelogs/154.txt`. Keep each store note in plain text, at most 500 characters, and derive it from the corresponding release entry. The first KMP release links to the published tag's commit history because the standalone v13.7.0 tag is not in this repository's history.
 
 Android store metadata lives in `fastlane/metadata/android/`, with per-version notes under `changelogs/<versionCode>.txt`. The English listing describes KMP; translated listings come from the original app. Keep source provenance. Before store distribution, provide current phone screenshots and `featureGraphic.png` in the English metadata tree. This does not authorize Google Play publication.
+
+## Required CI secrets
+
+Add these in GitHub -> Settings -> Secrets and variables -> Actions. Missing secrets make nightly and release builds fail at `Validate build configuration`.
+
+- `LASTFM_API_KEY`, `LASTFM_SECRET` (required for non-debug builds)
+- `LYPRIO_BASE_URL`, `LYPRIO_HMAC_KEY` (required for release builds)
+- `SENTRY_AUTH_TOKEN` (required when Sentry upload is enabled)
+- `GRADLE_ENCRYPTION_KEY` (Gradle configuration cache)
+- `KEYSTORE_PATH` (or `KEYSTORE`), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (signing)
+
+Debug builds and PR checks do not require these. The `Validate build configuration` step skips them for the debug variant.

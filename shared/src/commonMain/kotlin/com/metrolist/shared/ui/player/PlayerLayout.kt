@@ -104,9 +104,6 @@ import androidx.compose.ui.zIndex
 import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.generated.resources.Res
-import com.metrolist.shared.ui.player.styles.ShareLyricsCardDialog
-import com.metrolist.shared.ui.player.styles.SoundCloudWaveformSeekbar
-import com.metrolist.shared.ui.player.styles.SpotifyLyricsPreviewCard
 import com.metrolist.shared.generated.resources.action_like
 import com.metrolist.shared.generated.resources.album_art
 import com.metrolist.shared.generated.resources.cast
@@ -172,6 +169,9 @@ import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.navigationPopupSource
+import com.metrolist.shared.ui.player.styles.ShareLyricsCardDialog
+import com.metrolist.shared.ui.player.styles.SoundCloudWaveformSeekbar
+import com.metrolist.shared.ui.player.styles.SpotifyLyricsPreviewCard
 import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
@@ -528,11 +528,28 @@ internal fun TabletPlayerContent(
                                     songId = currentSong?.id,
                                     progressColor =
                                         when (playerType) {
-                                            PlayerType.CLASSIC -> textBackgroundColor
-                                            PlayerType.SPOTIFY -> androidx.compose.ui.graphics.Color(0xFF1DB954)
-                                            PlayerType.SOUNDCLOUD -> androidx.compose.ui.graphics.Color(0xFFFF5500)
-                                            PlayerType.APPLE_MUSIC -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)
-                                            else -> null
+                                            PlayerType.CLASSIC -> {
+                                                textBackgroundColor
+                                            }
+
+                                            PlayerType.SPOTIFY -> {
+                                                androidx.compose.ui.graphics
+                                                    .Color(0xFF1DB954)
+                                            }
+
+                                            PlayerType.SOUNDCLOUD -> {
+                                                androidx.compose.ui.graphics
+                                                    .Color(0xFFFF5500)
+                                            }
+
+                                            PlayerType.APPLE_MUSIC -> {
+                                                androidx.compose.ui.graphics.Color.White
+                                                    .copy(alpha = 0.92f)
+                                            }
+
+                                            else -> {
+                                                null
+                                            }
                                         },
                                     timerTextStyle = MaterialTheme.typography.labelLarge,
                                     isLive = uiState.isLive,

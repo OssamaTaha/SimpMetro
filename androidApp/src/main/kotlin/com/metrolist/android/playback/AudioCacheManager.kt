@@ -492,7 +492,14 @@ class AudioCacheManager(
             if (isDownloaded(song.id)) return@withContext true
             storageLock.song(song.id) {
                 val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                val ext = if (mimeType.orEmpty().contains("webm", ignoreCase = true) || mimeType.orEmpty().contains("opus", ignoreCase = true)) "opus" else "m4a"
+                val ext =
+                    if (mimeType.orEmpty().contains("webm", ignoreCase = true) ||
+                        mimeType.orEmpty().contains("opus", ignoreCase = true)
+                    ) {
+                        "opus"
+                    } else {
+                        "m4a"
+                    }
                 val dir = internalDirectory(KIND_DOWNLOAD).apply { mkdirs() }
                 val dest = File(dir, "$safeId.$ext")
                 dest.writeBytes(bytes)

@@ -53,4 +53,3 @@ object CrossDeviceSyncServer {
 
     fun availableEndpoints(): List<String> = getAvailableSyncEndpoints(activePort)
 }
-

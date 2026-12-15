@@ -2330,7 +2330,8 @@ fun PlayerScreen(
                                                             hapticManager.perform(HapticEvent.PRESS)
                                                             viewModel.next()
                                                         },
-                                                        showLabels = playerType != PlayerType.SPOTIFY && playerType != PlayerType.APPLE_MUSIC,
+                                                        showLabels =
+                                                            playerType != PlayerType.SPOTIFY && playerType != PlayerType.APPLE_MUSIC,
                                                         sideButtonContainerColor = styledContainerColor,
                                                         sideButtonContentColor = styledContentColor,
                                                         useRoundedRect = styledRoundedRect,

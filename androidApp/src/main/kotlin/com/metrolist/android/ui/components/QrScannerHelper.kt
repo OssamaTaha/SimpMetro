@@ -120,7 +120,13 @@ object QrDecoder {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
         val clip = clipboard.primaryClip ?: return null
         if (clip.itemCount == 0) return null
-        val text = clip.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+        val text =
+            clip
+                .getItemAt(0)
+                ?.text
+                ?.toString()
+                ?.trim()
+                .orEmpty()
         return if (text.startsWith("http://") || text.startsWith("https://") || (':' in text && '.' in text)) {
             text
         } else {

@@ -1,3 +1,11 @@
+---v15.4.0
+# SimpMetro 15.4.0
+- Redesigned bounded floating navigation bar with a clean 4-tab default and a Settings gear in the top bar
+- Speed Dial row-major paging, dynamic rows, and dice tile placement
+- Wired Liquid Glass surfaces and all 7 player themes in Now Playing
+- Added Settings > Logs & Diagnostics with live capture, filters, search, copy and clear
+- Fixed Smart Download crashes, backup restore compatibility, and YouTube sync issues
+
 ---v15.3.1
 # SimpMetro 15.3.1
 - Tailscale-first Cross-Device Sync (`100.64.0.0/10` / `.ts.net`) before LAN IP fallback, including Android `tun0` Tailscale interface detection

@@ -61,8 +61,6 @@ import com.metrolist.shared.constants.CastEnabledKey
 import com.metrolist.shared.constants.ClassicRecommendationsKey
 import com.metrolist.shared.constants.CollectionCoversKey
 import com.metrolist.shared.constants.CombineLocalAndYoutubeLikedKey
-import com.metrolist.shared.constants.CrossfadeDjModeKey
-import com.metrolist.shared.constants.CrossfadeSkipAlbumKey
 import com.metrolist.shared.constants.CustomThemeColorHexKey
 import com.metrolist.shared.constants.DataSaverEnabledKey
 import com.metrolist.shared.constants.DatabaseLikesRecoveryVersionKey
@@ -520,8 +518,6 @@ class Settings(
     var crossfadeEnabled by preference(false)
     var crossfadeDuration by preference(10f)
     var crossfadeGapless by preference(true)
-    var crossfadeDjMode by preference(CrossfadeDjModeKey, false)
-    var crossfadeSkipAlbum by preference(CrossfadeSkipAlbumKey, true)
     var sponsorBlockEnabled by preference(SponsorBlockEnabledKey, false)
     var sponsorBlockCategories by preference(
         SponsorBlockCategoriesKey,
@@ -541,7 +537,7 @@ class Settings(
     var reverbDamping by preference(ReverbDampingKey, 0.35f)
     var reverbMix by preference(ReverbMixKey, 0.32f)
     // Liquid Glass & Custom Hex Theme
-    var enableLiquidGlass by preference(EnableLiquidGlassKey, false)
+    var enableLiquidGlass by preference(EnableLiquidGlassKey, true)
     var customThemeColorHex by preference(CustomThemeColorHexKey, "")
     // In-App Logs & Diagnostics
     var inAppLoggingEnabled by preference("in_app_logging_enabled", true)

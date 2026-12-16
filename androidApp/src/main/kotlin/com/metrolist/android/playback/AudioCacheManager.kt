@@ -41,8 +41,8 @@ import com.metrolist.shared.playback.ffmpeg.DirectPlaybackCache
 import com.metrolist.shared.playback.ffmpeg.SabrInputStream
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.storage.audioCacheBudget
-import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import com.metrolist.shared.sync.SyncAudioFile
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import com.metrolist.shared.youtube.playback.toCachedFormatEntity
 import com.metrolist.shared.youtube.playback.withCachedFormat
@@ -503,7 +503,14 @@ class AudioCacheManager(
             if (isDownloaded(song.id)) return@withContext true
             storageLock.song(song.id) {
                 val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                val ext = if (mimeType.orEmpty().contains("webm", ignoreCase = true) || mimeType.orEmpty().contains("opus", ignoreCase = true)) "opus" else "m4a"
+                val ext =
+                    if (mimeType.orEmpty().contains("webm", ignoreCase = true) ||
+                        mimeType.orEmpty().contains("opus", ignoreCase = true)
+                    ) {
+                        "opus"
+                    } else {
+                        "m4a"
+                    }
                 val dir = internalDirectory(KIND_DOWNLOAD).apply { mkdirs() }
                 val dest = File(dir, "$safeId.$ext")
                 dest.writeBytes(bytes)

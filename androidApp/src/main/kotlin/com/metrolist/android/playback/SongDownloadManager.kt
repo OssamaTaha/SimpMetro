@@ -515,7 +515,10 @@ class SongDownloadManager(
                 .mapTo(mutableSetOf()) { it.song.id }
         return requests.filter { request ->
             when (request.state) {
-                DownloadQueueState.CANCELLED -> keepCancelled || activeDownloads.containsKey(request.song.id)
+                DownloadQueueState.CANCELLED -> {
+                    keepCancelled || activeDownloads.containsKey(request.song.id)
+                }
+
                 DownloadQueueState.COMPLETED -> {
                     if (request.song.id in completedToKeep && completedKept < MAX_RETAINED_COMPLETED_REQUESTS) {
                         completedKept++
@@ -524,7 +527,10 @@ class SongDownloadManager(
                         false
                     }
                 }
-                else -> true
+
+                else -> {
+                    true
+                }
             }
         }
     }

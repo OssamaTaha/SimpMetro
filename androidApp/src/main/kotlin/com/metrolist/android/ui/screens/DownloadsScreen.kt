@@ -67,7 +67,6 @@ import com.metrolist.android.ui.screens.settings.SettingsSubScreen
 import com.metrolist.shared.constants.SongSortType
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.toSongItem
-import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.continue_action
 import com.metrolist.shared.generated.resources.dismiss
@@ -97,6 +96,7 @@ import com.metrolist.shared.generated.resources.smart_downloads_description
 import com.metrolist.shared.generated.resources.smart_downloads_sync_now
 import com.metrolist.shared.generated.resources.smart_downloads_syncing
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

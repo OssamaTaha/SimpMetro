@@ -1,0 +1,5 @@
+- Repaired CI checks and Android formatting
+- Removed fake crossfade settings
+- Keep YouTube playlists offline works with Smart Downloads
+- Player themes use distinct artwork shapes
+- Liquid Glass is on by default

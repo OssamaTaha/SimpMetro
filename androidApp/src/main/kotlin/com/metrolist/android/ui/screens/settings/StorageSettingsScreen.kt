@@ -55,14 +55,11 @@ import com.metrolist.android.R
 import com.metrolist.android.playback.AudioCacheManager
 import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.android.playback.smartdownload.SmartDownloadWorker
-import com.metrolist.android.ui.download.rememberDownloadPermissionGate
 import com.metrolist.android.ui.player.CanvasCache
 import com.metrolist.shared.api.artwork.AnimatedArtworkService
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.animated_artwork_cache
-import com.metrolist.shared.generated.resources.auto_cache_liked_songs
-import com.metrolist.shared.generated.resources.auto_cache_liked_songs_description
 import com.metrolist.shared.generated.resources.auto_cache_played_songs
 import com.metrolist.shared.generated.resources.auto_cache_played_songs_description
 import com.metrolist.shared.generated.resources.cache_size_warning_message
@@ -171,7 +168,6 @@ fun StorageSettingsScreen(
 ) {
     val formatFileSize = rememberFileSizeFormatter()
     val context = LocalContext.current
-    val requireDownloadNotifications = rememberDownloadPermissionGate()
     var showCacheDirectory by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val audioCacheManager: AudioCacheManager = koinInject()
@@ -1026,7 +1022,6 @@ fun StorageSettingsScreen(
                 var songCacheEnabled by remember { mutableStateOf(Settings.shared.songCacheEnabled) }
                 var preCacheNextSong by remember { mutableStateOf(Settings.shared.preCacheNextSong) }
                 var cacheWifiOnly by remember { mutableStateOf(Settings.shared.cacheWifiOnly) }
-                var autoDownloadOnLike by remember { mutableStateOf(Settings.shared.autoDownloadOnLike) }
                 val songCacheValues = SongCacheLimitsMb
 
                 Column(
@@ -1056,28 +1051,6 @@ fun StorageSettingsScreen(
                                 onCheckedChange = { checked ->
                                     Settings.shared.preCacheNextSong = checked
                                     preCacheNextSong = checked
-                                },
-                            ),
-                        isFirst = false,
-                        isLast = false,
-                    )
-
-                    SettingsSubScreenItemRow(
-                        item =
-                            switchSettingsItem(
-                                title = stringResource(Res.string.auto_cache_liked_songs),
-                                description = stringResource(Res.string.auto_cache_liked_songs_description),
-                                checked = autoDownloadOnLike,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
-                                        requireDownloadNotifications {
-                                            Settings.shared.autoDownloadOnLike = true
-                                            autoDownloadOnLike = true
-                                        }
-                                    } else {
-                                        Settings.shared.autoDownloadOnLike = false
-                                        autoDownloadOnLike = false
-                                    }
                                 },
                             ),
                         isFirst = false,

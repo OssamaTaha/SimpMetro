@@ -1,0 +1,4 @@
+- Redesigned floating navigation bar and Speed Dial
+- Wired Liquid Glass and player themes
+- Added in-app Logs & Diagnostics
+- Fixed Smart Download crashes and backup restore

@@ -91,7 +91,12 @@ class SmartDownloadEngine(
                 while (currentDownloadBytes > maxAllowedBytes && activeSmartIds.isNotEmpty()) {
                     val oldestId = activeSmartIds.removeAt(0)
                     toDelete.add(oldestId)
-                    val trackBytes = database.dao().cachedAudio(oldestId)?.fileSize?.takeIf { it > 0L } ?: ESTIMATED_BYTES_PER_TRACK
+                    val trackBytes =
+                        database
+                            .dao()
+                            .cachedAudio(oldestId)
+                            ?.fileSize
+                            ?.takeIf { it > 0L } ?: ESTIMATED_BYTES_PER_TRACK
                     currentDownloadBytes = (currentDownloadBytes - trackBytes).coerceAtLeast(0L)
                 }
             }
@@ -223,7 +228,9 @@ class SmartDownloadEngine(
                 val maxAllowedBytes = maxStorageLimitGb.toLong() * 1024L * 1024L * 1024L
                 val remainingBytes = maxAllowedBytes - currentDownloadSizeBytes
                 if (remainingBytes <= 0L) {
-                    Timber.w("SmartDownload: Aborting sync - current offline downloads reached configured storage cap ($maxStorageLimitGb GB)")
+                    Timber.w(
+                        "SmartDownload: Aborting sync - current offline downloads reached configured storage cap ($maxStorageLimitGb GB)",
+                    )
                     return@withContext 0
                 }
                 remainingBudgetSlots = (remainingBytes / ESTIMATED_BYTES_PER_TRACK).toInt().coerceAtLeast(1)

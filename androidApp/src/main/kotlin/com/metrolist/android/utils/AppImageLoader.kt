@@ -88,12 +88,22 @@ private class DownloadedArtworkInterceptor(
         if (data != null && (data.startsWith("http://") || data.startsWith("https://"))) {
             val cached = runCatching { downloadedArtwork.file(data) }.getOrNull()
             if (cached != null && cached.isFile && cached.length() > 0L) {
-                return chain.withRequest(chain.request.newBuilder().data(cached).build()).proceed()
+                return chain
+                    .withRequest(
+                        chain.request
+                            .newBuilder()
+                            .data(cached)
+                            .build(),
+                    ).proceed()
             }
             if (Settings.shared.offlineMode) {
-                return chain.withRequest(
-                    chain.request.newBuilder().networkCachePolicy(CachePolicy.DISABLED).build(),
-                ).proceed()
+                return chain
+                    .withRequest(
+                        chain.request
+                            .newBuilder()
+                            .networkCachePolicy(CachePolicy.DISABLED)
+                            .build(),
+                    ).proceed()
             }
         }
         return chain.proceed()

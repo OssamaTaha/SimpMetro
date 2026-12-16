@@ -18,8 +18,6 @@ val DesktopWindowPlacementKey = "desktopWindowPlacement"
 
 val SponsorBlockEnabledKey = "sponsorBlockEnabled"
 val SponsorBlockCategoriesKey = "sponsorBlockCategories"
-val CrossfadeDjModeKey = "crossfade_dj_mode"
-val CrossfadeSkipAlbumKey = "crossfade_skip_album"
 val EightDAudioEnabledKey = "eight_d_audio_enabled"
 val EightDAudioPeriodSecondsKey = "eight_d_audio_period_sec"
 val EightDAudioDirectionKey = "eight_d_audio_direction"

@@ -61,8 +61,6 @@ import com.metrolist.shared.constants.CastEnabledKey
 import com.metrolist.shared.constants.ClassicRecommendationsKey
 import com.metrolist.shared.constants.CollectionCoversKey
 import com.metrolist.shared.constants.CombineLocalAndYoutubeLikedKey
-import com.metrolist.shared.constants.CrossfadeDjModeKey
-import com.metrolist.shared.constants.CrossfadeSkipAlbumKey
 import com.metrolist.shared.constants.CustomThemeColorHexKey
 import com.metrolist.shared.constants.DataSaverEnabledKey
 import com.metrolist.shared.constants.DatabaseLikesRecoveryVersionKey
@@ -520,8 +518,6 @@ class Settings(
     var crossfadeEnabled by preference(false)
     var crossfadeDuration by preference(10f)
     var crossfadeGapless by preference(true)
-    var crossfadeDjMode by preference(CrossfadeDjModeKey, false)
-    var crossfadeSkipAlbum by preference(CrossfadeSkipAlbumKey, true)
     var sponsorBlockEnabled by preference(SponsorBlockEnabledKey, false)
     var sponsorBlockCategories by preference(
         SponsorBlockCategoriesKey,

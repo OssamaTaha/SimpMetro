@@ -79,6 +79,8 @@ import coil3.request.SuccessResult
 import coil3.size.Scale
 import com.metrolist.shared.api.artwork.YouTubeCanvasClip
 import com.metrolist.shared.settings.PlayerBackgroundStyle
+import com.metrolist.shared.settings.PlayerType
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.BlurredArtworkBackground
 import com.metrolist.shared.ui.components.LiquidBackground
 import com.metrolist.shared.ui.components.LocalVisualWorkActive
@@ -971,6 +973,16 @@ internal val LandscapePlayerArtworkSize = 392.dp
 internal const val LANDSCAPE_ARTWORK_HEIGHT_FRACTION = 0.82f
 internal const val LANDSCAPE_ARTWORK_CONTROLS_WIDTH_FRACTION = 0.85f
 internal val PlayerArtworkCornerRadius = 12.dp
+
+internal fun playerArtworkCornerRadius(type: PlayerType = Settings.shared.playerType): Dp =
+    when (type) {
+        PlayerType.M3_EXPRESSIVE -> 28.dp
+        PlayerType.MODERN -> 20.dp
+        PlayerType.APPLE_MUSIC -> 10.dp
+        PlayerType.SPOTIFY -> 6.dp
+        PlayerType.SOUNDCLOUD -> 4.dp
+        PlayerType.CLASSIC, PlayerType.VINTAGE -> 12.dp
+    }
 private const val LANDSCAPE_FULLSCREEN_ARTWORK_BACKDROP_SCRIM_ALPHA = 0.48f
 private val FullscreenBackdropBlurRadius = 48.dp
 private val FullscreenBottomBlurRadius = 24.dp

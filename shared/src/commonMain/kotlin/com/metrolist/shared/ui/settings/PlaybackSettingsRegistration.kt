@@ -468,16 +468,6 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 settings.crossfadeGapless = it
                 host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
             }
-            switch(
-                id = "crossfadeDjMode",
-                title = stringResource(Res.string.crossfade_dj_mode),
-                description = stringResource(Res.string.crossfade_dj_mode_description),
-                checked = settings.crossfadeDjMode,
-                enabled = settings.crossfadeEnabled,
-            ) {
-                settings.crossfadeDjMode = it
-                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
-            }
         }
         group("queue", stringResource(Res.string.queue)) {
             switch(

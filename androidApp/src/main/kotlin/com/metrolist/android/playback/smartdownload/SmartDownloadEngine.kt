@@ -124,7 +124,7 @@ class SmartDownloadEngine(
      */
     suspend fun resolveCandidates(
         targetCount: Int = 0,
-        includePlaylists: Boolean = Settings.shared.smartDownloadIncludePlaylists,
+        includePlaylists: Boolean = Settings.shared.smartDownloadIncludePlaylists || Settings.shared.keepYoutubePlaylistOffline,
     ): List<SongItem> =
         withContext(Dispatchers.IO) {
             val isUnlimited = targetCount <= 0

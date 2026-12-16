@@ -424,7 +424,7 @@ internal fun TabletPlayerContent(
                                     if (showVideoSurface) {
                                         platform.MusicVideoSurface(
                                             modifier = Modifier.requiredSize(artworkSize),
-                                            cornerRadius = PlayerArtworkCornerRadius,
+                                            cornerRadius = playerArtworkCornerRadius(playerType),
                                             fillContainer = true,
                                             showControls = true,
                                             useSurfaceView = false,
@@ -441,11 +441,11 @@ internal fun TabletPlayerContent(
                                             modifier =
                                                 Modifier
                                                     .requiredSize(artworkSize)
-                                                    .clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
+                                                    .clip(RoundedCornerShape(playerArtworkCornerRadius(playerType))),
                                             contentScale = ContentScale.Crop,
                                         )
                                         artworkOverlay(
-                                            Modifier.requiredSize(artworkSize).clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
+                                            Modifier.requiredSize(artworkSize).clip(RoundedCornerShape(playerArtworkCornerRadius(playerType))),
                                         )
                                     }
                                     SeekFeedbackOverlay(
@@ -1273,7 +1273,7 @@ internal fun LandscapePlayerContent(
                                     if (showVideoSurface) {
                                         platform.MusicVideoSurface(
                                             modifier = Modifier.requiredSize(artworkSize),
-                                            cornerRadius = PlayerArtworkCornerRadius,
+                                            cornerRadius = playerArtworkCornerRadius(playerType),
                                             fillContainer = true,
                                             showControls = true,
                                             useSurfaceView = false,
@@ -1290,11 +1290,11 @@ internal fun LandscapePlayerContent(
                                             modifier =
                                                 Modifier
                                                     .requiredSize(artworkSize)
-                                                    .clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
+                                                    .clip(RoundedCornerShape(playerArtworkCornerRadius(playerType))),
                                             contentScale = ContentScale.Crop,
                                         )
                                         artworkOverlay(
-                                            Modifier.requiredSize(artworkSize).clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
+                                            Modifier.requiredSize(artworkSize).clip(RoundedCornerShape(playerArtworkCornerRadius(playerType))),
                                         )
                                     }
                                     SeekFeedbackOverlay(

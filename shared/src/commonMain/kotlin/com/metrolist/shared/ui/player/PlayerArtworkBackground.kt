@@ -824,7 +824,7 @@ private fun rememberFullscreenArtworkBitmap(
     PrefetchPlayerArtwork(request, targetSize)
     LaunchedEffect(request) {
         val loaded =
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.Default) {
                 val result = runCatching { SingletonImageLoader.get(context).execute(request) }.getOrNull()
                 (result as? SuccessResult)?.image?.toImageBitmap()
             }

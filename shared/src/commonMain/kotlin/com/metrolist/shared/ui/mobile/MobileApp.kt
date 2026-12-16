@@ -1465,7 +1465,9 @@ fun MobileApp(
                                                                 onCopy = {
                                                                     scope.launch {
                                                                         clipboard.setText(
-                                                                            withContext(Dispatchers.IO) { PlaybackEventLog.exportText() },
+                                                                            withContext(
+                                                                                Dispatchers.Default,
+                                                                            ) { PlaybackEventLog.exportText() },
                                                                         )
                                                                     }
                                                                 },

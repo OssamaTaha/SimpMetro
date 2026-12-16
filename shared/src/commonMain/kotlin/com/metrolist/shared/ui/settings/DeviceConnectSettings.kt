@@ -292,10 +292,14 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                     Button(
                         onClick = {
                             when {
-                                pairedSyncPeers.isNotEmpty() ->
+                                pairedSyncPeers.isNotEmpty() -> {
                                     syncScope.launch { CrossDeviceSyncEngine.syncAllPairedPeers() }
-                                syncAddressInput.isNotBlank() ->
+                                }
+
+                                syncAddressInput.isNotBlank() -> {
                                     triggerSync(syncAddressInput)
+                                }
+
                                 discoveredSyncPeers.isNotEmpty() -> {
                                     val firstPeer = discoveredSyncPeers.first()
                                     triggerSync(formatSyncEndpoint(firstPeer.host, firstPeer.port))

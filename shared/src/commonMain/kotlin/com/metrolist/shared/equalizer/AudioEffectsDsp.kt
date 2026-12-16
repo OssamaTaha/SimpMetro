@@ -117,7 +117,11 @@ class AudioEffectsDsp(
 
         val reverbEnabled = settings.reverbEnabled
         val reverbRt60 = settings.reverbRt60.coerceIn(0.2f, 5.0f)
-        val reverbPredelaySamples = ((settings.reverbPredelayMs.coerceIn(0f, 100f) / 1000f) * sampleRate).toInt().coerceIn(1, maxPredelaySamples - 1)
+        val reverbPredelaySamples =
+            ((settings.reverbPredelayMs.coerceIn(0f, 100f) / 1000f) * sampleRate).toInt().coerceIn(
+                1,
+                maxPredelaySamples - 1,
+            )
         val reverbDamping = settings.reverbDamping.coerceIn(0.05f, 0.95f)
         val reverbMix = settings.reverbMix.coerceIn(0f, 1f)
 

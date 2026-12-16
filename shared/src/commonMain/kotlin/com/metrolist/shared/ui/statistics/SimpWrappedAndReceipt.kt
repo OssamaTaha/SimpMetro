@@ -68,8 +68,7 @@ fun SimpWrappedBanner(
                                     MaterialTheme.colorScheme.tertiaryContainer,
                                 ),
                         ),
-                    )
-                    .padding(18.dp),
+                    ).padding(18.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(

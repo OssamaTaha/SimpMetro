@@ -153,8 +153,7 @@ data class SettingsChoice(
 )
 
 /** Returns the label matching [id], falling back to the first choice to avoid crashes on stale preferences. */
-internal fun List<SettingsChoice>.selectedLabel(id: String): String =
-    (firstOrNull { it.id == id } ?: firstOrNull())?.label.orEmpty()
+internal fun List<SettingsChoice>.selectedLabel(id: String): String = (firstOrNull { it.id == id } ?: firstOrNull())?.label.orEmpty()
 
 data class SettingsHomeSection(
     val id: String,

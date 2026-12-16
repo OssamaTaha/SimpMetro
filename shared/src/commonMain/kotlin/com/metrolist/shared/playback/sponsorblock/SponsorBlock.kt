@@ -42,7 +42,11 @@ enum class SponsorBlockCategory(
 
     companion object {
         fun parseConfigured(raw: String): Set<String> =
-            raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            raw
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
     }
 }
 
@@ -51,8 +55,7 @@ internal val sponsorBlockCategories = setOf("sponsor", "selfpromo", "interaction
 internal fun canSkipSponsorBlockSegments(
     song: SongItem?,
     enabled: Boolean,
-): Boolean =
-    enabled && song != null && !song.isLocal && !song.isUploaded && !song.id.startsWith("local_")
+): Boolean = enabled && song != null && !song.isLocal && !song.isUploaded && !song.id.startsWith("local_")
 
 internal fun canSkipPodcastSegments(
     song: SongItem?,

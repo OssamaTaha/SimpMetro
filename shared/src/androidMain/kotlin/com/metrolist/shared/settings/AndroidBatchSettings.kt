@@ -147,7 +147,14 @@ internal class AndroidBatchSettings(
     ) = edit { it[doublePreferencesKey(key)] = value }
 
     override fun getBooleanOrNull(key: String): Boolean? =
-        when (val value = snapshot.asMap().entries.firstOrNull { it.key.name == key }?.value) {
+        when (
+            val value =
+                snapshot
+                    .asMap()
+                    .entries
+                    .firstOrNull { it.key.name == key }
+                    ?.value
+        ) {
             is Boolean -> value
             is String -> value.toBooleanStrictOrNull()
             else -> null

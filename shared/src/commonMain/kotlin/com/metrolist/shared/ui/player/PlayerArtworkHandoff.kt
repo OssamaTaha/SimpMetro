@@ -46,7 +46,7 @@ internal fun ShareMiniPlayerArtwork(
     LaunchedEffect(handoff, url, result, expectedUrl) {
         if (url != null && url == expectedUrl && result != null && miniPlayerArtworkMatches(url, result.request.data as? String)) {
             val image = result.image
-            val artwork = withContext(Dispatchers.IO) { PlayerTrackArtwork(url, image, image.toImageBitmap()) }
+            val artwork = withContext(Dispatchers.Default) { PlayerTrackArtwork(url, image, image.toImageBitmap()) }
             handoff.publish(artwork)
         }
     }

@@ -33,22 +33,23 @@ actual fun QrCodeView(
 ) {
     val bitMatrix =
         remember(content) {
-        runCatching {
-            val hints =
-                mapOf(
-                    EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                    EncodeHintType.MARGIN to 1,
-                )
-            QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 256, 256, hints)
-        }.getOrNull()
-    }
+            runCatching {
+                val hints =
+                    mapOf(
+                        EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                        EncodeHintType.MARGIN to 1,
+                    )
+                QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 256, 256, hints)
+            }.getOrNull()
+        }
 
     Box(
-        modifier = modifier
-            .size(sizeDp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(backgroundColor)
-            .padding(10.dp),
+        modifier =
+            modifier
+                .size(sizeDp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(backgroundColor)
+                .padding(10.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (bitMatrix != null) {

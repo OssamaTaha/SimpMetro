@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 
 internal class CrashLogsState(
     private val store: CrashStore,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutex = Mutex()
     private val _reports = MutableStateFlow<List<CrashReport>>(emptyList())

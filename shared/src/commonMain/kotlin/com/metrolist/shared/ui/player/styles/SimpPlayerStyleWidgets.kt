@@ -94,8 +94,7 @@ fun SoundCloudWaveformSeekbar(
                                 onSeek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
                             }
                         }
-                    }
-                    .pointerInput(songId, durationMs) {
+                    }.pointerInput(songId, durationMs) {
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
                                 if (size.width > 0) dragFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)

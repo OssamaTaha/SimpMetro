@@ -47,7 +47,7 @@ class ScrobbleManager internal constructor(
     private val submitOverride: (suspend (ScrobbleAccount, String, String, Long, String?, String?, Long?) -> Result<Unit>)? = null,
     private val nowPlayingOverride: (suspend (ScrobbleAccount, SongItem) -> Result<Unit>)? = null,
     private val monotonicClock: () -> Long = clock,
-    private val persistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val persistenceDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     constructor(scope: CoroutineScope) : this(
         scope,

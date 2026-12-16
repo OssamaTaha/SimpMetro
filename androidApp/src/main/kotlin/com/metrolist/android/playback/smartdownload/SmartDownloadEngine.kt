@@ -210,7 +210,9 @@ class SmartDownloadEngine(
                 val currentDownloadSizeBytes = audioCacheManager.getDownloadSizeBytes()
                 val maxAllowedBytes = maxStorageLimitGb.toLong() * 1024L * 1024L * 1024L
                 if (currentDownloadSizeBytes >= maxAllowedBytes) {
-                    Timber.w("SmartDownload: Aborting sync - current offline downloads reached configured storage cap ($maxStorageLimitGb GB)")
+                    Timber.w(
+                        "SmartDownload: Aborting sync - current offline downloads reached configured storage cap ($maxStorageLimitGb GB)",
+                    )
                     return@withContext 0
                 }
 
@@ -256,7 +258,11 @@ class SmartDownloadEngine(
                         smartIds.filter { it in desiredIds }.reversed()
                 val toRotate = staleCandidates.distinct().take(minOf(slotsNeeded, MAX_BATCH_PER_SYNC))
                 for (id in toRotate) {
-                    database.dao().getSongById(id)?.toSongItem()?.let { songDownloadManager.removeDownload(it) }
+                    database
+                        .dao()
+                        .getSongById(id)
+                        ?.toSongItem()
+                        ?.let { songDownloadManager.removeDownload(it) }
                 }
                 smartIds.removeAll(toRotate.toSet())
                 saveSmartIds(smartIds)

@@ -781,10 +781,10 @@ class PlayerViewModel(
         val songId = song.id
         val mode = Settings.shared.youtubeCanvasMode
         val quality = Settings.shared.youtubeCanvasQuality
-        val cached = if (refresh) null else withContext(Dispatchers.IO) { platform.cachedMusicVideoCanvas(songId, mode, quality) }
+        val cached = if (refresh) null else withContext(Dispatchers.Default) { platform.cachedMusicVideoCanvas(songId, mode, quality) }
         if (cached != null) return cached
         val resolved =
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.Default) {
                 if (song.isVideoSong) {
                     MusicVideoResult.Found(
                         song.id,
@@ -797,7 +797,7 @@ class PlayerViewModel(
             if (resolved.videoId == song.id) {
                 song
             } else {
-                withContext(Dispatchers.IO) { GlobalYouTubeRepository.instance.getSongMetadata(resolved.videoId) }
+                withContext(Dispatchers.Default) { GlobalYouTubeRepository.instance.getSongMetadata(resolved.videoId) }
             } ?: return null
         PlaybackEventLog.info(
             PlaybackEventKind.RESOLVE,
@@ -813,7 +813,7 @@ class PlayerViewModel(
                 ),
         )
         val resource =
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.Default) {
                 val resolver = GlobalYouTubeRepository.streamResolver ?: return@withContext null
                 val hints =
                     platform.musicVideoCanvasHints(target).let { hints ->
@@ -826,7 +826,7 @@ class PlayerViewModel(
                 }
             }?.takeIf { it.hasVideo } ?: return null
         val canvas =
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.Default) {
                 platform.prepareMusicVideoCanvas(
                     songId,
                     MusicVideoCanvas(
@@ -936,7 +936,7 @@ class PlayerViewModel(
                     if (CanvasContentSource.SPOTIFY_CANVAS !in enabledSources) {
                         null
                     } else {
-                        withContext(Dispatchers.IO) {
+                        withContext(Dispatchers.Default) {
                             platform.cachedAnimatedCover(songId, CanvasContentSource.SPOTIFY_CANVAS, resolution)
                                 ?: platform.spotifyCanvas(
                                     title = song.title,
@@ -952,7 +952,7 @@ class PlayerViewModel(
                     if (CanvasContentSource.APPLE_MUSIC !in enabledSources) {
                         null
                     } else {
-                        withContext(Dispatchers.IO) {
+                        withContext(Dispatchers.Default) {
                             var square = platform.cachedAnimatedCover(appleId, CanvasContentSource.APPLE_MUSIC, resolution)
                             var tall =
                                 if (wantsTall) {
@@ -1004,15 +1004,15 @@ class PlayerViewModel(
         val covers = loadAnimatedCovers(song)
         val spotify =
             covers.spotify?.let {
-                withContext(Dispatchers.IO) { platform.preloadAnimatedCover(song.id, CanvasContentSource.SPOTIFY_CANVAS, it) }
+                withContext(Dispatchers.Default) { platform.preloadAnimatedCover(song.id, CanvasContentSource.SPOTIFY_CANVAS, it) }
             }
         val apple =
             covers.apple?.let {
-                withContext(Dispatchers.IO) { platform.preloadAnimatedCover(appleCoverId(song), CanvasContentSource.APPLE_MUSIC, it) }
+                withContext(Dispatchers.Default) { platform.preloadAnimatedCover(appleCoverId(song), CanvasContentSource.APPLE_MUSIC, it) }
             }
         val appleTall =
             covers.appleTall?.let {
-                withContext(Dispatchers.IO) {
+                withContext(Dispatchers.Default) {
                     platform.preloadAnimatedCover(appleCoverId(song), CanvasContentSource.APPLE_MUSIC, it, tall = true)
                 }
             }

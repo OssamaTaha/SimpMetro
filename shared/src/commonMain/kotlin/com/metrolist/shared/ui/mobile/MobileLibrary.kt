@@ -514,7 +514,7 @@ internal fun MobileSongCollectionScreen(
         if (type == "uploaded" && localPlaylistId == null) {
             launch {
                 try {
-                    withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.Default) {
                         database.refreshUploadedSongs(GlobalYouTubeRepository.instance, force = retryGeneration > 0)
                     }
                 } catch (exception: CancellationException) {

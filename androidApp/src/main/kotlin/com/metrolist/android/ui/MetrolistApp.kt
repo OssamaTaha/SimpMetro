@@ -485,7 +485,8 @@ fun MetrolistApp(
             onRejectPairing = AndroidDeviceConnect.manager::rejectPairing,
         )
         val initialStartRoute = remember { resolveAndPersistStartupScreen() }
-        val topLevelRoutes = remember { setOf(Screen.Home, Screen.Search, Screen.Statistics, Screen.Library, Screen.Settings, Screen.EasterEgg) }
+        val topLevelRoutes =
+            remember { setOf(Screen.Home, Screen.Search, Screen.Statistics, Screen.Library, Screen.Settings, Screen.EasterEgg) }
         val navigationState =
             key(navigationSaveKey) {
                 rememberNavigationState(
@@ -906,7 +907,14 @@ fun MetrolistApp(
             } else {
                 navigationBarBottomPadding
             }
-        val floatingContentInset = if (useFloatingNavBar && shouldShowNavigationBar) maxOf(floatingNavBarHeight, safeBottomPadding) else 0.dp
+        val floatingContentInset =
+            if (useFloatingNavBar &&
+                shouldShowNavigationBar
+            ) {
+                maxOf(floatingNavBarHeight, safeBottomPadding)
+            } else {
+                0.dp
+            }
         val visibleMiniPlayerContentInset =
             (if (shouldRenderMiniPlayer) miniPlayerHeight + miniPlayerBottomSpacing else 0.dp) + floatingContentInset
         val miniPlayerContentInset = {
@@ -1051,16 +1059,21 @@ fun MetrolistApp(
                                     modifier = Modifier.size(captionSize).systemGestureExclusion(),
                                     shapes = IconButtonDefaults.shapes(),
                                 ) {
-                                    Icon(MetrolistIcons.Outlined.Search, contentDescription = stringResource(Res.string.search), modifier = Modifier.size(24.dp))
+                                    Icon(
+                                        MetrolistIcons.Outlined.Search,
+                                        contentDescription = stringResource(Res.string.search),
+                                        modifier = Modifier.size(24.dp),
+                                    )
                                 }
                             } else {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.6f)
-                                        .height(captionSize)
-                                        .systemGestureExclusion()
-                                        .clickable { navigator.navigateToRoot(Screen.Search) }
-                                        .padding(horizontal = 12.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth(0.6f)
+                                            .height(captionSize)
+                                            .systemGestureExclusion()
+                                            .clickable { navigator.navigateToRoot(Screen.Search) }
+                                            .padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {

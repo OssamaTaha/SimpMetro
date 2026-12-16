@@ -136,7 +136,7 @@ object CrossDeviceSyncEngine {
         autoSyncScope = scope
         if (periodicSyncJob?.isActive == true) return
         periodicSyncJob =
-            scope.launch(Dispatchers.IO) {
+            scope.launch(Dispatchers.Default) {
                 delay(20_000L)
                 while (isActive) {
                     if (shouldRunAutoSync()) {
@@ -152,7 +152,7 @@ object CrossDeviceSyncEngine {
         if (!shouldRunAutoSync()) return
         debouncedSyncJob?.cancel()
         debouncedSyncJob =
-            scope.launch(Dispatchers.IO) {
+            scope.launch(Dispatchers.Default) {
                 delay(CHANGE_DEBOUNCE_MS)
                 if (shouldRunAutoSync()) {
                     runCatching { syncAllPairedPeers() }
@@ -496,8 +496,17 @@ object CrossDeviceSyncEngine {
                             )
                         val eventId = dao.insert(event)
                         if (eventId > 0) {
-                            val artistsList = h.artistsText.split(", ").map { it.trim() }.filter { it.isNotBlank() }
-                            val songDuration = dao.getSongById(h.songId)?.song?.duration?.toLong()
+                            val artistsList =
+                                h.artistsText
+                                    .split(", ")
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                            val songDuration =
+                                dao
+                                    .getSongById(h.songId)
+                                    ?.song
+                                    ?.duration
+                                    ?.toLong()
                             dao.insert(
                                 HistorySnapshot(
                                     eventId = eventId,
@@ -628,7 +637,7 @@ object CrossDeviceSyncEngine {
         downloadedIds: List<String> = emptyList(),
         extraEndpoints: List<String> = emptyList(),
     ): Result<CrossDeviceSyncResult> =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.Default) {
             if (_isSyncing.value) {
                 return@withContext Result.failure(IllegalStateException("Sync already in progress"))
             }
@@ -655,7 +664,9 @@ object CrossDeviceSyncEngine {
                         active = true,
                         peerName = displayTarget,
                         stage = "Connecting & exchanging metadata…",
-                        detail = "${localPayload.songs.size} songs • ${localPayload.playlists.size} playlists • ${localPayload.history.size} history",
+                        detail =
+                            "${localPayload.songs.size} songs • ${localPayload.playlists.size} playlists • " +
+                                "${localPayload.history.size} history",
                         fraction = 0.25f,
                     )
                 var connectedEndpoint: String? = null
@@ -696,7 +707,9 @@ object CrossDeviceSyncEngine {
                         active = true,
                         peerName = peerLabel,
                         stage = "Merging library & history…",
-                        detail = "${peerPayload.songs.size} songs • ${peerPayload.playlists.size} playlists • ${peerPayload.history.size} history",
+                        detail =
+                            "${peerPayload.songs.size} songs • ${peerPayload.playlists.size} playlists • " +
+                                "${peerPayload.history.size} history",
                         fraction = 0.45f,
                     )
                 val mergeResult = mergePayload(database, peerPayload)
@@ -810,7 +823,9 @@ object CrossDeviceSyncEngine {
                         active = false,
                         peerName = peerLabel,
                         stage = "Sync complete",
-                        detail = "${finalResult.songsMerged} songs • ${finalResult.playlistsMerged} playlists • ${finalResult.historyMerged} history • $filesTransferred files",
+                        detail =
+                            "${finalResult.songsMerged} songs • ${finalResult.playlistsMerged} playlists • " +
+                                "${finalResult.historyMerged} history • $filesTransferred files",
                         fraction = 1f,
                         currentFileIndex = totalTransferCount,
                         totalFiles = totalTransferCount,
@@ -858,17 +873,18 @@ object CrossDeviceSyncEngine {
                     downloadedIds = downloaded,
                     extraEndpoints = peer.endpoints,
                 )
-            result.onSuccess { res ->
-                anySuccess = true
-                totalSongs += res.songsMerged
-                totalPlaylists += res.playlistsMerged
-                totalHistory += res.historyMerged
-                totalDownloads += res.downloadsQueued
-                totalFiles += res.filesTransferred
-                totalBytes += res.bytesTransferred
-            }.onFailure { err ->
-                lastError = err.message
-            }
+            result
+                .onSuccess { res ->
+                    anySuccess = true
+                    totalSongs += res.songsMerged
+                    totalPlaylists += res.playlistsMerged
+                    totalHistory += res.historyMerged
+                    totalDownloads += res.downloadsQueued
+                    totalFiles += res.filesTransferred
+                    totalBytes += res.bytesTransferred
+                }.onFailure { err ->
+                    lastError = err.message
+                }
         }
 
         val aggregated =
@@ -920,7 +936,9 @@ object CrossDeviceSyncEngine {
                     active = true,
                     peerName = peerLabel,
                     stage = "Receiving sync from $peerLabel…",
-                    detail = "${peerPayload.songs.size} songs • ${peerPayload.playlists.size} playlists • ${peerPayload.history.size} history",
+                    detail =
+                        "${peerPayload.songs.size} songs • ${peerPayload.playlists.size} playlists • " +
+                            "${peerPayload.history.size} history",
                     fraction = 0.4f,
                 )
             val result = mergePayload(database, peerPayload)

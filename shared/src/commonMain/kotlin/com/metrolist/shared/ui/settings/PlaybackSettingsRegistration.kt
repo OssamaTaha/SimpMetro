@@ -180,8 +180,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                                 .clickable(enabled = settings.sponsorBlockEnabled) {
                                     draftCategories = SponsorBlockCategory.parseConfigured(settings.sponsorBlockCategories)
                                     showDialog = true
-                                }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                }.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -222,8 +221,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                                                             } else {
                                                                 draftCategories + category.apiValue
                                                             }
-                                                    }
-                                                    .padding(vertical = 4.dp),
+                                                    }.padding(vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Checkbox(

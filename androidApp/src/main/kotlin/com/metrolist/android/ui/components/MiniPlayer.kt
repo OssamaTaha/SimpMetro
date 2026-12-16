@@ -657,7 +657,13 @@ internal fun MiniPlayerCard(
                 }
         }
     }
-    val backgroundColor = if (useSolidBlackMiniPlayer) Color.Black else MaterialTheme.colorScheme.surfaceContainer
+    val useLiquidGlass = Settings.shared.enableLiquidGlass && !useSolidBlackMiniPlayer && !useDesktopLayout
+    val backgroundColor =
+        when {
+            useSolidBlackMiniPlayer -> Color.Black
+            useLiquidGlass -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f)
+            else -> MaterialTheme.colorScheme.surfaceContainer
+        }
     val contentColor =
         if (useSolidBlackMiniPlayer || useGradientMiniPlayer || useBlurMiniPlayer) Color.White else MaterialTheme.colorScheme.onSurface
     val secondaryContentColor = contentColor.copy(alpha = 0.7f)

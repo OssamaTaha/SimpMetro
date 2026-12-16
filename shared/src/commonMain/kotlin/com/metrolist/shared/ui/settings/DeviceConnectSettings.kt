@@ -73,9 +73,10 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
     val state by host.state.collectAsState()
     val playbackState by host.playbackState.collectAsState()
     val enabled = Settings.shared.deviceConnectEnabled
+    val uniquePeers = state.peers.distinctBy { it.id }
     val pairedIds = state.pairedDevices.mapTo(mutableSetOf()) { it.deviceId }
-    val visiblePeerIds = state.peers.mapTo(mutableSetOf()) { it.id }
-    val offlinePairedDevices = state.pairedDevices.filterNot { it.deviceId in visiblePeerIds }
+    val visiblePeerIds = uniquePeers.mapTo(mutableSetOf()) { it.id }
+    val offlinePairedDevices = state.pairedDevices.distinctBy { it.deviceId }.filterNot { it.deviceId in visiblePeerIds }
 
     page(
         id = SettingsPageId.DEVICE_CONNECT,
@@ -136,14 +137,14 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                     Column(Modifier.padding(16.dp)) { DeviceConnectPlaybackStatus(playbackState) }
                 }
             }
-            if (state.peers.isEmpty() && offlinePairedDevices.isEmpty() && !state.serverFailed && !state.discoveryFailed) {
+            if (uniquePeers.isEmpty() && offlinePairedDevices.isEmpty() && !state.serverFailed && !state.discoveryFailed) {
                 action(
                     id = "deviceConnectNoDevices",
                     title = stringResource(Res.string.device_connect_no_devices),
                     enabled = false,
                 ) {}
             }
-            state.peers.forEach { peer ->
+            uniquePeers.forEach { peer ->
                 val paired = peer.id in pairedIds
                 val pairingRequest = state.pairingRequests.firstOrNull { it.deviceId == peer.id }
                 val status =
@@ -215,6 +216,23 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                 CrossDeviceSyncEngine.onSyncServerNeeded?.invoke()
             }
 
+            LaunchedEffect(uniquePeers, state.pairedDevices) {
+                uniquePeers.forEach { peer ->
+                    if (peer.host.isNotBlank() && peer.id in pairedIds) {
+                        CrossDeviceSyncEngine.rememberPairedPeer(
+                            deviceId = peer.id,
+                            deviceName = peer.name.ifBlank { peer.id },
+                            endpoint = formatSyncEndpoint(peer.host, peer.port),
+                        )
+                    }
+                }
+            }
+
+            val discoveredSyncPeers =
+                uniquePeers.filter { peer ->
+                    peer.host.isNotBlank() && pairedSyncPeers.none { it.deviceId == peer.id }
+                }
+
             switch(
                 id = "autoSyncPairedDevices",
                 title = stringResource(Res.string.library_sync_auto_sync),
@@ -246,7 +264,7 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
 
             custom("librarySyncCustomDirect", stringResource(Res.string.library_sync)) {
                 val localEndpoints =
-                    remember {
+                    remember(state.serverRunning, uniquePeers) {
                         CrossDeviceSyncEngine.localEndpointsProvider?.invoke().orEmpty()
                     }
                 val primaryEndpoint = localEndpoints.firstOrNull()
@@ -280,7 +298,72 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                         }
                     }
 
-                    if (pairedSyncPeers.isNotEmpty()) {
+                    val canSyncNow =
+                        !isSyncing &&
+                            (
+                                pairedSyncPeers.isNotEmpty() ||
+                                    discoveredSyncPeers.isNotEmpty() ||
+                                    syncAddressInput.isNotBlank()
+                            )
+                    Button(
+                        onClick = {
+                            when {
+                                pairedSyncPeers.isNotEmpty() ->
+                                    syncScope.launch { CrossDeviceSyncEngine.syncAllPairedPeers() }
+                                syncAddressInput.isNotBlank() ->
+                                    triggerSync(syncAddressInput)
+                                discoveredSyncPeers.isNotEmpty() -> {
+                                    val firstPeer = discoveredSyncPeers.first()
+                                    triggerSync(formatSyncEndpoint(firstPeer.host, firstPeer.port))
+                                }
+                            }
+                        },
+                        enabled = canSyncNow,
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(
+                            if (isSyncing) {
+                                stringResource(Res.string.library_sync_syncing)
+                            } else {
+                                stringResource(Res.string.library_sync_rerun)
+                            },
+                        )
+                    }
+
+                    if (isSyncing || syncProgress.active) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            LinearProgressIndicator(
+                                progress = { syncProgress.fraction.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                "${syncProgress.stage} (${(syncProgress.fraction * 100).toInt()}%)",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (syncProgress.detail.isNotBlank() || syncProgress.bytesTransferred > 0L) {
+                                val bytesText =
+                                    if (syncProgress.bytesTransferred > 0L) {
+                                        val mb = syncProgress.bytesTransferred / (1024.0 * 1024.0)
+                                        " • ${((mb * 10).toInt() / 10.0)} MB"
+                                    } else {
+                                        ""
+                                    }
+                                Text(
+                                    "${syncProgress.detail}$bytesText",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    if (pairedSyncPeers.isNotEmpty() || discoveredSyncPeers.isNotEmpty()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
                         Text(
                             stringResource(Res.string.library_sync_paired_devices),
@@ -322,19 +405,33 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                                 }
                             }
                         }
-                        Button(
-                            onClick = { syncScope.launch { CrossDeviceSyncEngine.syncAllPairedPeers() } },
-                            enabled = !isSyncing,
-                            modifier = Modifier.fillMaxWidth(),
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Text(
-                                if (isSyncing) {
-                                    stringResource(Res.string.library_sync_syncing)
-                                } else {
-                                    stringResource(Res.string.library_sync_sync_all)
-                                },
-                            )
+                        discoveredSyncPeers.forEach { peer ->
+                            val peerEndpoint = formatSyncEndpoint(peer.host, peer.port)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        peer.name.ifBlank { peer.id },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        peerEndpoint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { triggerSync(peerEndpoint) },
+                                    enabled = !isSyncing,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Text(stringResource(Res.string.library_sync_sync_device), maxLines = 1)
+                                }
+                            }
                         }
                     }
 
@@ -426,31 +523,18 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
                             },
                         )
                     }
-                    if (isSyncing || syncProgress.active) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            LinearProgressIndicator(
-                                progress = { syncProgress.fraction.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                "${syncProgress.stage} (${(syncProgress.fraction * 100).toInt()}%)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (syncResult != null) {
-                        val res = syncResult!!
+                    syncResult?.let { res ->
                         if (res.isSuccess) {
+                            val mb = res.bytesTransferred / (1024.0 * 1024.0)
+                            val sizeLabel = "${((mb * 10).toInt() / 10.0)} MB"
                             Text(
                                 stringResource(
-                                    Res.string.library_sync_success,
+                                    Res.string.library_sync_history_success,
                                     res.songsMerged,
                                     res.playlistsMerged,
-                                    res.downloadsQueued,
+                                    res.historyMerged,
+                                    res.filesTransferred,
+                                    sizeLabel,
                                 ),
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -486,4 +570,13 @@ internal fun SettingsUiRegistryBuilder.deviceConnectPage(host: DeviceConnectSett
             ) {}
         }
     }
+}
+
+private fun formatSyncEndpoint(
+    host: String,
+    port: Int,
+): String {
+    val trimmed = host.trim()
+    val formattedHost = if (':' in trimmed && !trimmed.startsWith("[")) "[$trimmed]" else trimmed
+    return "http://$formattedHost:$port"
 }

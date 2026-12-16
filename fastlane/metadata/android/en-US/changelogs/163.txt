@@ -1,0 +1,5 @@
+- Fixed YouTube Music listen history sync across Android and Desktop
+- Unified standalone SimpMetro branding and removed upstream startup support popup
+- Fixed Settings stability and floating navigation bar Library tab visibility
+- Precomputed Spatial/Studio DSP coefficients and wired 8D/Reverb/Delay on Desktop
+- Improved Cross-Device Tailscale/LAN history sync and endpoint discovery

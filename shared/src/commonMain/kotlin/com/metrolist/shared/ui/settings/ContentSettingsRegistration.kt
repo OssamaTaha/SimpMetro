@@ -184,7 +184,7 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
                     },
                 enabled = settings.hideShortSongs,
                 valueLabel = stringResource(Res.string.settings_seconds_value, settings.minimumSongDurationSeconds),
-                value = settings.minimumSongDurationSeconds.toFloat(),
+                value = settings.minimumSongDurationSeconds.toFloat().coerceIn(15f, 180f),
                 range = 15f..180f,
                 steps = 10,
                 valueFormatter = { stringResource(Res.string.settings_seconds_value, it.roundToInt()) },
@@ -272,11 +272,19 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
             }
             switch(
                 id = "combineLocalAndYoutubeLiked",
-                title = "Combine local & YouTube liked songs",
-                description = "Keep local favorites merged alongside your YouTube Music liked playlist",
+                title = stringResource(Res.string.combine_local_and_youtube_liked),
+                description = stringResource(Res.string.combine_local_and_youtube_liked_description),
                 checked = settings.combineLocalAndYoutubeLiked,
             ) {
                 settings.combineLocalAndYoutubeLiked = it
+            }
+            switch(
+                id = "keepYoutubePlaylistOffline",
+                title = stringResource(Res.string.keep_youtube_playlist_offline),
+                description = stringResource(Res.string.keep_youtube_playlist_offline_description),
+                checked = settings.keepYoutubePlaylistOffline,
+            ) {
+                settings.keepYoutubePlaylistOffline = it
             }
         }
         if (host.homeSections.isNotEmpty()) {
@@ -285,7 +293,7 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
                 title = stringResource(Res.string.settings_home_sections),
                 description = stringResource(Res.string.settings_home_sections_description),
             ) {
-                host.homeSections.forEach { section ->
+                host.homeSections.distinctBy { it.id }.forEach { section ->
                     switch(
                         id = "homeSection:${section.id}",
                         title = section.title,

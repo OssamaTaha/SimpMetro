@@ -186,7 +186,7 @@ internal fun SharedSettingsRegistryScreen(
     val navigationMotion = rememberNavigationMotion()
     val compactStateHolder = rememberSaveableStateHolder()
     val homeListState = rememberLazyListState()
-    val pageListStates = registry.pages.associate { page -> key(page.id) { page.id to rememberLazyListState() } }
+    val pageListStates = SettingsPageId.entries.associateWith { id -> key(id) { rememberLazyListState() } }
 
     fun openPage(
         pageId: SettingsPageId,
@@ -219,7 +219,7 @@ internal fun SharedSettingsRegistryScreen(
     ) {
         val previousPageId = pageStack.dropLast(1).lastOrNull()?.let { runCatching { SettingsPageId.valueOf(it) }.getOrNull() }
         if (expanded) {
-            val detailPageId = selectedPageId ?: registry.pages.firstOrNull { !it.custom }?.id
+            val detailPageId = selectedPageId?.takeIf { registry[it] != null } ?: registry.pages.firstOrNull { !it.custom }?.id
             Row(
                 modifier =
                     Modifier

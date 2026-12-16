@@ -28,10 +28,13 @@ internal fun speedDialRecommendations(
                 otherShelves.forEach { shelf -> shelf.getOrNull(index)?.let(::add) }
             }
         }
-    return (quickPicks + balancedHomeItems)
-        .filterNot { it is PlaylistItem && (it.isEditable || canonicalHomeItemId(it) in excludedPlaylistIds) }
+    val primary =
+        (quickPicks + balancedHomeItems)
+            .filterNot { it is PlaylistItem && (it.isEditable || canonicalHomeItemId(it) in excludedPlaylistIds) }
+            .distinctBy(::canonicalHomeItemId)
+    if (primary.size >= SPEED_DIAL_ITEM_LIMIT) return primary
+    return (primary + localFallback)
         .distinctBy(::canonicalHomeItemId)
-        .ifEmpty { localFallback.distinctBy(::canonicalHomeItemId) }
 }
 
 internal fun <T> personalizedSection(

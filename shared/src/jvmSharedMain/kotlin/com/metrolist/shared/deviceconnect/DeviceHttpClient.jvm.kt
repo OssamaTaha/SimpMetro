@@ -19,7 +19,7 @@ actual fun createDeviceConnectHttpClient(): HttpClient =
             maxFrameSize = DEVICE_CONNECT_MAX_FRAME_BYTES
         }
         install(HttpTimeout) {
-            connectTimeoutMillis = 10_000
+            connectTimeoutMillis = 4_000
             requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
             socketTimeoutMillis = 30_000
         }

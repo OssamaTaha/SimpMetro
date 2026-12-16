@@ -83,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
+import com.metrolist.shared.ui.player.styles.SoundCloudWaveformSeekbar
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -498,40 +499,65 @@ private fun StandardPlayerProgress(colorScheme: ColorScheme) {
                 modifier = Modifier.widthIn(min = 52.dp),
                 textAlign = TextAlign.Center,
             )
-            PlayerSlider(
-                value = if (isDragging || pendingSeekTargetMs != null) sliderValue else sampledProgress.coerceIn(0f, maxProgress),
-                valueProvider = {
-                    when {
-                        isDragging || pendingSeekTargetMs != null -> sliderValue
-                        playerDuration > 0L -> (smoothPosition.longValue.toFloat() / playerDuration.toFloat()).coerceIn(0f, maxProgress)
-                        else -> 0f
-                    }
-                },
-                onValueChange = {
-                    if (canSeek) {
-                        if (!isDragging) {
-                            isDragging = true
-                            dragStartPosMs = PlayerState.playbackPosition.value
+            val currentSong = PlayerState.currentTrack
+            val playerType = Settings.shared.playerType
+            val sliderColor =
+                when (playerType) {
+                    PlayerType.SPOTIFY -> Color(0xFF1DB954)
+                    PlayerType.APPLE_MUSIC -> colorScheme.onSurface.copy(alpha = 0.92f)
+                    else -> colorScheme.primary
+                }
+            if (playerType == PlayerType.SOUNDCLOUD && currentSong != null) {
+                SoundCloudWaveformSeekbar(
+                    songId = currentSong.id,
+                    positionMs = smoothPosition.longValue,
+                    durationMs = playerDuration,
+                    isPlaying = isPlaying,
+                    playedColor = Color(0xFFFF5500),
+                    unplayedColor = colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    onSeek = { fraction ->
+                        if (canSeek && playerDuration > 0L) {
+                            PlayerState.seekTo(fraction)
                         }
-                        pendingSeekTargetMs = null
-                        sliderValue = it
-                    }
-                },
-                onValueChangeFinished = {
-                    if (canSeek) {
-                        val targetMs = (sliderValue * playerDuration).toLong()
-                        PlayerState.seekTo(sliderValue)
-                        isDragging = false
-                        pendingSeekTargetMs = targetMs
-                    }
-                },
-                style = Settings.shared.sliderStyle,
-                isPlaying = isPlaying,
-                color = colorScheme.primary,
-                modifier = Modifier.weight(1f).onSizeChanged { sliderWidthPx = it.width },
-                bufferedValue = bufferedProgress,
-                enabled = canSeek,
-            )
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                PlayerSlider(
+                    value = if (isDragging || pendingSeekTargetMs != null) sliderValue else sampledProgress.coerceIn(0f, maxProgress),
+                    valueProvider = {
+                        when {
+                            isDragging || pendingSeekTargetMs != null -> sliderValue
+                            playerDuration > 0L -> (smoothPosition.longValue.toFloat() / playerDuration.toFloat()).coerceIn(0f, maxProgress)
+                            else -> 0f
+                        }
+                    },
+                    onValueChange = {
+                        if (canSeek) {
+                            if (!isDragging) {
+                                isDragging = true
+                                dragStartPosMs = PlayerState.playbackPosition.value
+                            }
+                            pendingSeekTargetMs = null
+                            sliderValue = it
+                        }
+                    },
+                    onValueChangeFinished = {
+                        if (canSeek) {
+                            val targetMs = (sliderValue * playerDuration).toLong()
+                            PlayerState.seekTo(sliderValue)
+                            isDragging = false
+                            pendingSeekTargetMs = targetMs
+                        }
+                    },
+                    style = Settings.shared.sliderStyle,
+                    isPlaying = isPlaying,
+                    color = sliderColor,
+                    modifier = Modifier.weight(1f).onSizeChanged { sliderWidthPx = it.width },
+                    bufferedValue = bufferedProgress,
+                    enabled = canSeek,
+                )
+            }
             Text(
                 text = formatDuration(playerDuration),
                 style = MaterialTheme.typography.labelMedium,

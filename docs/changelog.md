@@ -1,3 +1,27 @@
+---v15.3.1
+# SimpMetro 15.3.1
+- Tailscale-first Cross-Device Sync (`100.64.0.0/10` / `.ts.net`) before LAN IP fallback, including Android `tun0` Tailscale interface detection
+- Multi-endpoint peer memory and payload advertisement so mDNS LAN discovery no longer overwrites Tailscale endpoints
+- Faster 4s HTTP connect timeout for quick failover between Tailscale and LAN endpoints
+
+---v15.3.0
+# SimpMetro 15.3.0
+- Distinct Player Appearance styles (`Apple Music`, `Spotify`, `SoundCloud`, `M3 Expressive`) in portrait and Desktop player controls
+- Enhanced Liquid Glass translucency across Floating Navigation Bar, MiniPlayer, and Player controls
+- Direct P2P file sync over port 8765 first (eliminating 10s DeviceConnect timeouts) with live progress on both sending and receiving devices
+- Speed Dial recommendation top-up and automatic Desktop Dashboard history refresh
+
+---v15.2.0
+# SimpMetro 15.2.0
+Standalone SimpMetro release combining fast InnerTubeX playback, Material 3 Expressive & player styles, spatial DSP, cross-device sync, and YouTube Music listen history sync.
+
+## Highlights
+- Fixed YouTube Music listen history sync across Android and Desktop (`allowPlaybackTrackingFallback`, session identity checks, and stats URL normalization)
+- Removed upstream startup support prompt, retargeted About/Updaters to SimpMetro, and unified in-app branding
+- Fixed Settings crashes, missing keys, and floating navigation bar overflow hiding Library
+- Precomputed AudioEffectsDsp reverb coefficients and wired 8D/Reverb/Delay DSP into Desktop AudioRenderer
+- Improved Cross-Device Tailscale/LAN sync with history snapshot deduplication and IPv6 endpoint support
+
 ---v14.0.1
 # Fixes after 14.0.0
 Metrolist 14.0.1 fixes upgrades from 13.x, playback and desktop stability, and brings back several 13.x features.

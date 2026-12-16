@@ -86,6 +86,9 @@ scripts/.fonts/
 __pycache__/
 /linter/
 HANDOFF.md
+HANDOVER.md
+*.apk
+*.idsig
 
 # AI tooling
 .cortexkit

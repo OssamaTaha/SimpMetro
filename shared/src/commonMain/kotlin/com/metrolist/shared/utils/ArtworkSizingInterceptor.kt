@@ -68,7 +68,7 @@ class ArtworkSizingInterceptor(
                         loader.memoryCache?.get(MemoryCache.Key(candidate, request.memoryCacheKeyExtras)) != null
                 val onDisk =
                     !inMemory && request.diskCachePolicy.readEnabled &&
-                        withContext(Dispatchers.IO) {
+                        withContext(Dispatchers.Default) {
                             loader.diskCache?.openSnapshot(candidate)?.use { true } == true
                         }
                 if (!inMemory && !onDisk) continue
@@ -110,7 +110,7 @@ class ArtworkSizingInterceptor(
         }
         val loader = imageLoader()
         val isHttpFailure = (result as? ErrorResult)?.throwable is HttpException
-        if (connected && !isHttpFailure && withContext(Dispatchers.IO) { loader.diskCache?.remove(sizedUrl) == true }) {
+        if (connected && !isHttpFailure && withContext(Dispatchers.Default) { loader.diskCache?.remove(sizedUrl) == true }) {
             result = sizedRequest.proceed()
             if (result is SuccessResult) {
                 rememberVerifiedSource(result, request.diskCachePolicy.writeEnabled)
@@ -118,7 +118,7 @@ class ArtworkSizingInterceptor(
             }
         }
         for (candidate in (listOf(url) + artworkCacheCandidates(url, 1).reversed()).distinct()) {
-            val onDisk = withContext(Dispatchers.IO) { loader.diskCache?.openSnapshot(candidate)?.use { true } == true }
+            val onDisk = withContext(Dispatchers.Default) { loader.diskCache?.openSnapshot(candidate)?.use { true } == true }
             if (!onDisk) continue
             val cached =
                 chain
@@ -150,7 +150,7 @@ class ArtworkSizingInterceptor(
         val key = result.diskCacheKey ?: return false
         val cache = loader.diskCache ?: return false
         val verified =
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.Default) {
                 try {
                     cache.openSnapshot(key)?.use { snapshot ->
                         cache.fileSystem.read(snapshot.metadata) {
@@ -189,7 +189,7 @@ class ArtworkSizingInterceptor(
         if (!writeDisk) return
         val key = result.diskCacheKey ?: return
         val cache = imageLoader().diskCache ?: return
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.Default) {
             try {
                 cache.openSnapshot(key)?.use { snapshot ->
                     val response = cache.fileSystem.read(snapshot.metadata) { CacheNetworkResponse.readFrom(this) }
@@ -261,7 +261,7 @@ class ArtworkSizingInterceptor(
         val temporaryKey = "$key#refresh=${Uuid.random()}"
         var previous: DiskCache.Snapshot? = null
         try {
-            withContext(Dispatchers.IO) { previous = cache.openSnapshot(key) }
+            withContext(Dispatchers.Default) { previous = cache.openSnapshot(key) }
             // Coil commits response bytes before decoding, so refresh a separate entry first.
             val result =
                 withRequest(
@@ -274,7 +274,7 @@ class ArtworkSizingInterceptor(
                 ).proceed()
             if (result !is SuccessResult) return result
             val committed =
-                withContext(Dispatchers.IO) {
+                withContext(Dispatchers.Default) {
                     cache.openSnapshot(temporaryKey)?.use { snapshot ->
                         val editor = previous?.closeAndOpenEditor() ?: cache.openEditor(key) ?: return@use false
                         try {
@@ -306,7 +306,7 @@ class ArtworkSizingInterceptor(
                 refreshed
             }
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) {
+            withContext(NonCancellable + Dispatchers.Default) {
                 previous?.close()
                 cache.remove(temporaryKey)
             }

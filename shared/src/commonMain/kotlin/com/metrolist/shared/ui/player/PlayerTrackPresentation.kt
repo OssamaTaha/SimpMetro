@@ -119,7 +119,7 @@ internal fun rememberPlayerTrackPresentation(
         if (active) {
             songs
                 .withPlayerTrackArtwork(initialArtwork = value.artwork) { url ->
-                    withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.Default) {
                         val request =
                             ImageRequest
                                 .Builder(context)

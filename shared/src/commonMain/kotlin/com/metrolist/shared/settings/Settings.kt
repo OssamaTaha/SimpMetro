@@ -1268,13 +1268,16 @@ class Settings(
         if (backup.entries.any { it.key == "pureBlack" && it.value == "true" }) {
             entries["themeMode"] = PortableSetting("themeMode", SettingType.INT, ThemeMode.PURE_BLACK.ordinal.toString())
         }
-        entries.replaceAll { key, entry ->
-            if (entry.type == SettingType.STRING && settingTypes[key] == SettingType.BOOLEAN) {
-                entry.value.toBooleanStrictOrNull()?.let { entry.copy(type = SettingType.BOOLEAN, value = it.toString()) } ?: entry
-            } else {
-                entry
+        val updatedEntries =
+            entries.mapValues { (key, entry) ->
+                if (entry.type == SettingType.STRING && settingTypes[key] == SettingType.BOOLEAN) {
+                    entry.value.toBooleanStrictOrNull()?.let { entry.copy(type = SettingType.BOOLEAN, value = it.toString()) } ?: entry
+                } else {
+                    entry
+                }
             }
-        }
+        entries.clear()
+        entries.putAll(updatedEntries)
         settings.applyBatch(entries.values.toList(), removedKeys)
         flush()
         preferenceRefreshers.values.forEach { it() }

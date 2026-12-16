@@ -136,7 +136,7 @@ object CrossDeviceSyncEngine {
         autoSyncScope = scope
         if (periodicSyncJob?.isActive == true) return
         periodicSyncJob =
-            scope.launch(Dispatchers.IO) {
+            scope.launch(Dispatchers.Default) {
                 delay(20_000L)
                 while (isActive) {
                     if (shouldRunAutoSync()) {
@@ -152,7 +152,7 @@ object CrossDeviceSyncEngine {
         if (!shouldRunAutoSync()) return
         debouncedSyncJob?.cancel()
         debouncedSyncJob =
-            scope.launch(Dispatchers.IO) {
+            scope.launch(Dispatchers.Default) {
                 delay(CHANGE_DEBOUNCE_MS)
                 if (shouldRunAutoSync()) {
                     runCatching { syncAllPairedPeers() }
@@ -637,7 +637,7 @@ object CrossDeviceSyncEngine {
         downloadedIds: List<String> = emptyList(),
         extraEndpoints: List<String> = emptyList(),
     ): Result<CrossDeviceSyncResult> =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.Default) {
             if (_isSyncing.value) {
                 return@withContext Result.failure(IllegalStateException("Sync already in progress"))
             }

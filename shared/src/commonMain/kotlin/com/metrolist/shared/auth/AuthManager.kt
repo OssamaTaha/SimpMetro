@@ -115,7 +115,7 @@ class AuthManager {
         currentCoroutineContext().ensureActive()
         val accountInfo = fetchAccountInfo() ?: return false
         currentCoroutineContext().ensureActive()
-        withContext(Dispatchers.IO) { saveCredentials(cookie, visitorData, dataSyncId, accountInfo, authUser) }
+        withContext(Dispatchers.Default) { saveCredentials(cookie, visitorData, dataSyncId, accountInfo, authUser) }
         GlobalYouTubeRepository.instance.lastAccountInfo = accountInfo
         return true
     }

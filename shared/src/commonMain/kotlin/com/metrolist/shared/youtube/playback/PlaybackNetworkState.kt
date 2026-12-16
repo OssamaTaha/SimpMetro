@@ -16,13 +16,13 @@ data class PlaybackNetworkState(
 }
 
 object PlaybackNetworkStateStore {
-    @Volatile
+    @kotlin.concurrent.Volatile
     private var rawState = PlaybackNetworkState(scope = "", connected = true)
 
-    @Volatile
+    @kotlin.concurrent.Volatile
     private var forceOffline: Boolean = false
 
-    @Volatile
+    @kotlin.concurrent.Volatile
     private var offlineOnCellular: Boolean = false
 
     private val _state = MutableStateFlow(rawState)

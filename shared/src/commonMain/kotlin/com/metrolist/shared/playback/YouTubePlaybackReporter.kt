@@ -696,7 +696,7 @@ class YouTubePlaybackReporter internal constructor(
         fun create(
             scope: CoroutineScope,
             repository: YouTubeRepository,
-        ) = YouTubePlaybackReporter(CoroutineScope(scope.coroutineContext + Dispatchers.IO), repository)
+        ) = YouTubePlaybackReporter(CoroutineScope(scope.coroutineContext + Dispatchers.Default), repository)
 
         private val monotonicTimeOrigin = TimeSource.Monotonic.markNow()
         private const val REPORTING_TAG = "YouTubeReporter"

@@ -1,3 +1,13 @@
+---v16.0.0
+# SimpMetro 16.0.0
+- Repaired repository checks: executable git hooks, bounded Gradle settings, and clean Android ktlint formatting
+- Removed the fake AutoMix (DJ Crossfade) and duplicate crossfade settings
+- Connected Keep YouTube playlists offline to Smart Downloads
+- Removed the duplicate auto-cache liked songs setting
+- Player themes now use distinct artwork corner shapes
+- Liquid Glass is enabled by default on new installs
+- Added the missing v15.4.0 release notes and fastlane store notes
+
 ---v15.4.0
 # SimpMetro 15.4.0
 - Redesigned bounded floating navigation bar with a clean 4-tab default and a Settings gear in the top bar

@@ -537,7 +537,7 @@ class Settings(
     var reverbDamping by preference(ReverbDampingKey, 0.35f)
     var reverbMix by preference(ReverbMixKey, 0.32f)
     // Liquid Glass & Custom Hex Theme
-    var enableLiquidGlass by preference(EnableLiquidGlassKey, false)
+    var enableLiquidGlass by preference(EnableLiquidGlassKey, true)
     var customThemeColorHex by preference(CustomThemeColorHexKey, "")
     // In-App Logs & Diagnostics
     var inAppLoggingEnabled by preference("in_app_logging_enabled", true)

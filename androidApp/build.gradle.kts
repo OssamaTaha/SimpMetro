@@ -264,7 +264,7 @@ android {
         applicationId = "com.simpmetro.music"
         minSdk = 24
         targetSdk = 35
-        versionCode = 172
+        versionCode = 173
         versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
